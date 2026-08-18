@@ -6,7 +6,7 @@ clientes em tempo real usando uma base de conhecimento própria do seu negócio.
 
 > Este repositório contém apenas o **código-fonte** (backend + frontend). Para instalar
 > em um servidor do zero, use o repositório
-> [`macbtools-installer`](https://github.com/SEU_USUARIO/macbtools-installer), que
+> [`macbtools-installer`](https://github.com/macbservices/macbtools-installer), que
 > automatiza toda a instalação em uma VPS Ubuntu 22.04.
 
 ## Principais recursos
@@ -40,7 +40,7 @@ INSTALL.md  Notas de correções aplicadas e configuração da IA
 ## Instalação
 
 A forma recomendada de instalar é usando o
-[`macbtools-installer`](https://github.com/SEU_USUARIO/macbtools-installer) em uma VPS
+[`macbtools-installer`](https://github.com/macbservices/macbtools-installer) em uma VPS
 Ubuntu Server 22.04 — ele cuida de todas as dependências (Node, PostgreSQL, Redis,
 Nginx, SSL) automaticamente. Veja o `README.md` daquele repositório para o passo a
 passo completo.
