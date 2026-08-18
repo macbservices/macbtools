@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import { useState, useEffect, useContext } from "react";
 import { useHistory } from "react-router-dom";
 import { has, isArray } from "lodash";
@@ -14,6 +20,7 @@ const useAuth = () => {
   const [isAuth, setIsAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState({});
+  const [planExpired, setPlanExpired] = useState(null); // null | { dueDate: string }
 
   api.interceptors.request.use(
     (config) => {
@@ -95,6 +102,7 @@ const useAuth = () => {
 
   const handleLogin = async (userData) => {
     setLoading(true);
+    setPlanExpired(null);
 
     try {
       const { data } = await api.post("/auth/login", userData);
@@ -122,6 +130,7 @@ const useAuth = () => {
       var dias = moment.duration(diff).asDays();
 
       if (before === true) {
+        setPlanExpired(null);
         localStorage.setItem("token", JSON.stringify(data.token));
         localStorage.setItem("companyId", companyId);
         localStorage.setItem("userId", id);
@@ -136,8 +145,7 @@ const useAuth = () => {
         history.push("/tickets");
         setLoading(false);
       } else {
-        toastError(`Opss! Sua assinatura venceu ${vencimento}.
-Entre em contato com o Suporte para mais informações! `);
+        setPlanExpired({ dueDate: vencimento });
         setLoading(false);
       }
 
@@ -181,6 +189,7 @@ Entre em contato com o Suporte para mais informações! `);
     isAuth,
     user,
     loading,
+    planExpired,
     handleLogin,
     handleLogout,
     getCurrentUserInfo,

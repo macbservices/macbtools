@@ -1,4 +1,14 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import gracefulShutdown from "http-graceful-shutdown";
+import { validateLicense } from "./config/license";
+
+validateLicense(); // interrompe o processo aqui mesmo se a licença for inválida
+
 import app from "./app";
 import { initIO } from "./libs/socket";
 import { logger } from "./utils/logger";

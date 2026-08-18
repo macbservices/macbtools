@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import { toast } from "react-toastify";
 import { i18n } from "../translate/i18n";
 import { isString } from 'lodash';

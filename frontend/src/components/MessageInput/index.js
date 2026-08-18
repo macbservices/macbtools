@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import React, { useState, useEffect, useContext, useRef } from "react";
 import "emoji-mart/css/emoji-mart.css";
 import { useParams } from "react-router-dom";

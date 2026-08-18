@@ -164,3 +164,48 @@ aba do navegador, nome do app, tela de login, `package.json`). Falta só trocar 
   Personalização do curso — continua valendo)
 
 Depois de trocar as imagens, rode `npm run build` no frontend para publicar.
+
+---
+
+## 8. Proteção de licença (opcional, recomendado antes de vender)
+
+> Se você já tem o Painel de Licenças (hospedado separadamente na Hostinger),
+> veja o guia [`COMO_CONECTAR_PAINEL_DE_LICENCAS.md`](./COMO_CONECTAR_PAINEL_DE_LICENCAS.md)
+> pro passo a passo completo de como uma licença gerada lá libera esta
+> instalação. O texto abaixo é o resumo técnico do mecanismo em si.
+
+O sistema tem um mecanismo de licenciamento embutido: se a variável
+`LICENSE_SECRET` estiver definida no `.env` do backend, o servidor **exige**
+uma `LICENSE_KEY` válida pra sequer iniciar. Sem `LICENSE_SECRET` definida,
+essa checagem fica desligada (é assim que continua funcionando nas suas VMs
+de teste atuais, sem precisar mexer em nada).
+
+### Gerando sua chave-mestra (uma vez só, guarde com segurança)
+```bash
+openssl rand -base64 32
+```
+Coloque o resultado em `LICENSE_SECRET` no `.env` do backend — **use o mesmo
+valor em todas as instalações que você for vender** (ele é o que assina e
+confere as chaves de cada cliente).
+
+### Gerando uma licença por cliente
+Dentro da pasta `backend`, com `LICENSE_SECRET` já definido no `.env`:
+```bash
+npx ts-node src/scripts/generateLicense.ts
+```
+Vai perguntar o nome do cliente e a validade (em dias, ou em branco pra sem
+expiração). No final, ele imprime a `LICENSE_KEY` — copie e cole no `.env` do
+servidor **daquele cliente específico**, junto com o mesmo `LICENSE_SECRET`.
+
+### O que acontece se a licença for inválida/expirada/ausente
+O backend imprime um erro claro no log e encerra o processo imediatamente —
+o sistema não sobe, o PM2 mostra o processo como `errored`.
+
+### Limite importante, pra você ter clareza
+Isso impede a instalação de **rodar** sem autorização — é uma trava real,
+técnica. Mas se alguém tiver acesso total ao código-fonte E souber o valor do
+seu `LICENSE_SECRET`, consegue gerar chaves próprias. Por isso:
+- Nunca coloque o `LICENSE_SECRET` em repositórios públicos ou mensagens
+- Só distribua o `.env` já preenchido pro cliente final, nunca o `LICENSE_SECRET` "em branco" pra ele descobrir
+- Os cabeçalhos de copyright em cada arquivo (já aplicados neste pacote) dão
+  respaldo caso precise agir legalmente contra uma cópia não autorizada

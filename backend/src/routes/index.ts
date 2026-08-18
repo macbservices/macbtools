@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import { Router } from "express";
 
 import userRoutes from "./userRoutes";
@@ -30,6 +36,7 @@ import ticketTagRoutes from "./ticketTagRoutes";
 import filesRoutes from "./filesRoutes";
 import promptRoutes from "./promptRouter";
 import knowledgeBaseRoutes from "./knowledgeBaseRoutes";
+import cloudApiRoutes from "./cloudApiRoutes";
 import queueIntegrationRoutes from "./queueIntegrationRoutes";
 import forgotsRoutes from "./forgotPasswordRoutes";
 import versionRouter from "./versionRoutes";
@@ -66,6 +73,7 @@ routes.use(ticketTagRoutes);
 routes.use(filesRoutes);
 routes.use(promptRoutes);
 routes.use(knowledgeBaseRoutes);
+routes.use(cloudApiRoutes);
 routes.use(queueIntegrationRoutes);
 routes.use(forgotsRoutes);
 routes.use(versionRouter);

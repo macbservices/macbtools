@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import * as Yup from "yup";
 import { Op } from "sequelize";
 
@@ -17,6 +23,11 @@ interface WhatsappData {
   ratingMessage?: string;
   queueIds?: number[];
   token?: string;
+  connectionType?: string;
+  cloudApiToken?: string;
+  cloudApiPhoneNumberId?: string;
+  cloudApiWabaId?: string;
+  cloudApiVerifyToken?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number; 
@@ -62,6 +73,11 @@ const UpdateWhatsAppService = async ({
     ratingMessage,
     queueIds = [],
     token,
+    connectionType,
+    cloudApiToken,
+    cloudApiPhoneNumberId,
+    cloudApiWabaId,
+    cloudApiVerifyToken,
     //timeSendQueue,
     //sendIdQueue = null,
     transferQueueId,	
@@ -111,6 +127,11 @@ const UpdateWhatsAppService = async ({
     isDefault,
     companyId,
     token,
+    connectionType,
+    cloudApiToken,
+    cloudApiPhoneNumberId,
+    cloudApiWabaId,
+    cloudApiVerifyToken,
     //timeSendQueue,
     //sendIdQueue,
     transferQueueId,	

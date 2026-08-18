@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import { WAMessage } from "@whiskeysockets/baileys";
 import WALegacySocket from "@whiskeysockets/baileys"
 import * as Sentry from "@sentry/node";
@@ -5,6 +11,8 @@ import AppError from "../../errors/AppError";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
+import Whatsapp from "../../models/Whatsapp";
+import SendCloudApiTextMessage from "../CloudApiServices/SendCloudApiTextMessage";
 
 import formatBody from "../../helpers/Mustache";
 
@@ -18,7 +26,21 @@ const SendWhatsAppMessage = async ({
   body,
   ticket,
   quotedMsg
-}: Request): Promise<WAMessage> => {
+}: Request): Promise<WAMessage | any> => {
+  // Conexões configuradas com a API oficial (Cloud API) usam um caminho de
+  // envio totalmente diferente do Baileys — sem sessão, direto via HTTPS.
+  const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
+
+  if (whatsapp?.connectionType === "cloudapi") {
+    const sentMessage = await SendCloudApiTextMessage({
+      whatsapp,
+      to: ticket.contact.number,
+      body: formatBody(body, ticket.contact)
+    });
+    await ticket.update({ lastMessage: formatBody(body, ticket.contact) });
+    return sentMessage;
+  }
+
   let options = {};
   const wbot = await GetTicketWbot(ticket);
   const number = `${ticket.contact.number}@${

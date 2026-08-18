@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import {
   Table,
   Column,
@@ -42,6 +48,27 @@ class Whatsapp extends Model<Whatsapp> {
 
   @Column
   status: string;
+
+  // Tipo de conexão: "baileys" (QR Code, não-oficial) ou "cloudapi"
+  // (API oficial da Meta/WhatsApp Business Platform). Não confundir com o
+  // campo "provider" abaixo, que é a versão da biblioteca Baileys em si
+  // (stable/beta).
+  @Default("baileys")
+  @Column
+  connectionType: string;
+
+  // Campos usados somente quando connectionType = "cloudapi"
+  @Column(DataType.TEXT)
+  cloudApiToken: string;
+
+  @Column(DataType.TEXT)
+  cloudApiPhoneNumberId: string;
+
+  @Column(DataType.TEXT)
+  cloudApiWabaId: string;
+
+  @Column(DataType.TEXT)
+  cloudApiVerifyToken: string;
 
   @Column
   battery: string;

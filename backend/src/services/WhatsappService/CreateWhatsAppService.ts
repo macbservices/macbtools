@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
@@ -18,6 +24,11 @@ interface Request {
   isDefault?: boolean;
   token?: string;
   provider?: string;
+  connectionType?: string;
+  cloudApiToken?: string;
+  cloudApiPhoneNumberId?: string;
+  cloudApiWabaId?: string;
+  cloudApiVerifyToken?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number;
@@ -46,6 +57,11 @@ const CreateWhatsAppService = async ({
   companyId,
   token = "",
   provider = "beta",
+  connectionType = "baileys",
+  cloudApiToken,
+  cloudApiPhoneNumberId,
+  cloudApiWabaId,
+  cloudApiVerifyToken,
   //timeSendQueue,
   //sendIdQueue,
   transferQueueId,
@@ -157,6 +173,11 @@ const CreateWhatsAppService = async ({
       companyId,
       token,
       provider,
+      connectionType,
+      cloudApiToken,
+      cloudApiPhoneNumberId,
+      cloudApiWabaId,
+      cloudApiVerifyToken,
       //timeSendQueue,
       //sendIdQueue,
 	  transferQueueId,

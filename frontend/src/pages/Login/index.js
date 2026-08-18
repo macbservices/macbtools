@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import React, { useState, useContext } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -10,11 +16,17 @@ import Box from "@material-ui/core/Box";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
 import Container from "@material-ui/core/Container";
+import WhatsAppIcon from "@material-ui/icons/WhatsApp";
+import LockClockIcon from "@material-ui/icons/LockClock";
 import { versionSystem } from "../../../package.json";
 import { i18n } from "../../translate/i18n";
 import { nomeEmpresa } from "../../../package.json";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import logo from "../../assets/logo.png";
+
+// TODO: troque pelo número de WhatsApp real (com DDI+DDD, só dígitos) que vai
+// receber os pedidos de renovação, ex: "5511999999999"
+const SUPPORT_WHATSAPP_NUMBER = "COLOQUE_SEU_NUMERO_AQUI";
 
 
 const Copyright = () => {
@@ -67,7 +79,27 @@ const useStyles = makeStyles(theme => ({
 	},
 	powered: {
 		color: "white"
-	}
+	},
+	expiredIcon: {
+		fontSize: 56,
+		color: theme.palette.primary.main,
+		marginBottom: theme.spacing(1),
+	},
+	expiredTitle: {
+		fontWeight: 700,
+		marginBottom: theme.spacing(1),
+	},
+	expiredText: {
+		marginBottom: theme.spacing(3),
+		color: "#555",
+	},
+	whatsappButton: {
+		backgroundColor: "#25D366",
+		color: "#fff",
+		"&:hover": {
+			backgroundColor: "#1ebe57",
+		},
+	},
 }));
 
 const Login = () => {
@@ -75,7 +107,7 @@ const Login = () => {
 
 	const [user, setUser] = useState({ email: "", password: "" });
 
-	const { handleLogin } = useContext(AuthContext);
+	const { handleLogin, planExpired } = useContext(AuthContext);
 
 	const handleChangeInput = e => {
 		setUser({ ...user, [e.target.name]: e.target.value });
@@ -86,6 +118,11 @@ const Login = () => {
 		handleLogin(user);
 	};
 
+	const renewalMessage = planExpired
+		? `Olá! Minha assinatura do ${nomeEmpresa} venceu em ${planExpired.dueDate} e gostaria de renovar.`
+		: "";
+	const whatsappRenewalLink = `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(renewalMessage)}`;
+
 	
 	return (
 		<div className={classes.root}>
@@ -95,9 +132,29 @@ const Login = () => {
 				<div>
 					<img style={{ margin: "0 auto", width: "70%" }} src={logo} alt="Whats" />
 				</div>
-				{/*<Typography component="h1" variant="h5">
-					{i18n.t("login.title")}
-				</Typography>*/}
+				{planExpired ? (
+					<Box textAlign="center" px={2}>
+						<LockClockIcon className={classes.expiredIcon} />
+						<Typography variant="h6" className={classes.expiredTitle}>
+							Login vencido
+						</Typography>
+						<Typography variant="body2" className={classes.expiredText}>
+							Sua assinatura venceu em {planExpired.dueDate}. Renove para
+							continuar acessando o sistema.
+						</Typography>
+						<Button
+							fullWidth
+							variant="contained"
+							className={classes.whatsappButton}
+							startIcon={<WhatsAppIcon />}
+							href={whatsappRenewalLink}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Falar sobre a renovação
+						</Button>
+					</Box>
+				) : (
 				<form className={classes.form} noValidate onSubmit={handlSubmit}>
 					<TextField
 						variant="outlined"
@@ -156,6 +213,7 @@ const Login = () => {
 						</Grid>
 					</Grid> }
 				</form>
+				)}
 			
 			</div>
 			<Box mt={8}><Copyright /></Box>

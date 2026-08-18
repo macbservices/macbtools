@@ -1,3 +1,9 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
 import React, { useState, useEffect } from "react";
 import * as Yup from "yup";
 import { Formik, Form, Field } from "formik";
@@ -21,6 +27,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Typography,
 } from "@material-ui/core";
 
 import api from "../../services/api";
@@ -73,6 +80,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     isDefault: false,
     token: "",
     provider: "beta",
+    connectionType: "baileys",
+    cloudApiToken: "",
+    cloudApiPhoneNumberId: "",
+    cloudApiWabaId: "",
+    cloudApiVerifyToken: "",
     //timeSendQueue: 0,
     //sendIdQueue: 0,
     expiresInactiveMessage: "",
@@ -190,7 +202,7 @@ const whatsappData = {
             }, 400);
           }}
         >
-          {({ values, touched, errors, isSubmitting }) => (
+          {({ values, touched, errors, isSubmitting, setFieldValue }) => (
             <Form>
               <DialogContent dividers>
                 <div className={classes.multFieldLine}>
@@ -223,6 +235,63 @@ const whatsappData = {
                     </Grid>
                   </Grid>
                 </div>
+                <div className={classes.multFieldLine}>
+                  <FormControl fullWidth margin="dense" variant="outlined">
+                    <InputLabel>Tipo de conexão</InputLabel>
+                    <Select
+                      labelWidth={130}
+                      value={values.connectionType}
+                      onChange={(e) => setFieldValue("connectionType", e.target.value)}
+                    >
+                      <MenuItem value="baileys">WhatsApp via QR Code (Baileys, não-oficial, gratuito)</MenuItem>
+                      <MenuItem value="cloudapi">API Oficial (Meta Cloud API, com custo por disparo)</MenuItem>
+                    </Select>
+                  </FormControl>
+                </div>
+                {values.connectionType === "cloudapi" && (
+                  <div>
+                    <Typography variant="caption" color="textSecondary" style={{ display: "block", marginTop: 8, marginBottom: 4 }}>
+                      Preencha com os dados obtidos no Meta Business Manager (veja o guia
+                      de configuração da API oficial). O número de WhatsApp normal
+                      (QR Code) não é usado nessa conexão.
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      label="Token de acesso permanente (Cloud API)"
+                      name="cloudApiToken"
+                      variant="outlined"
+                      margin="dense"
+                      fullWidth
+                      type="password"
+                    />
+                    <div className={classes.multFieldLine}>
+                      <Field
+                        as={TextField}
+                        label="Phone Number ID"
+                        name="cloudApiPhoneNumberId"
+                        variant="outlined"
+                        margin="dense"
+                        fullWidth
+                      />
+                      <Field
+                        as={TextField}
+                        label="WABA ID"
+                        name="cloudApiWabaId"
+                        variant="outlined"
+                        margin="dense"
+                        fullWidth
+                      />
+                    </div>
+                    <Field
+                      as={TextField}
+                      label="Verify Token do Webhook (defina uma senha própria)"
+                      name="cloudApiVerifyToken"
+                      variant="outlined"
+                      margin="dense"
+                      fullWidth
+                    />
+                  </div>
+                )}
                 <div>
                   <Field
                     as={TextField}
