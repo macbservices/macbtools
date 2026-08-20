@@ -15,6 +15,11 @@ import * as readline from "readline";
 // Ele gera uma LICENSE_KEY assinada com o seu LICENSE_SECRET — essa chave
 // é o que você entrega pro cliente colar no .env dele.
 //
+// NOTA: chaves geradas por este script NÃO suportam revogação remota (isso
+// exige o Painel de Licenças em PHP, que gera um ID de licença consultável).
+// Use este script só como alternativa rápida offline; pra poder revogar
+// clientes remotamente depois, gere as licenças pelo Painel de Licenças.
+//
 // Rodar com:  npx ts-node src/scripts/generateLicense.ts
 // (dentro da pasta backend/, com LICENSE_SECRET definido no seu .env local)
 // ==========================================================================

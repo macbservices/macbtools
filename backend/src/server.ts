@@ -5,9 +5,10 @@
  */
 
 import gracefulShutdown from "http-graceful-shutdown";
-import { validateLicense } from "./config/license";
+import { validateLicense, enforceOnlineLicense } from "./config/license";
 
-validateLicense(); // interrompe o processo aqui mesmo se a licença for inválida
+const licensePayload = validateLicense(); // interrompe o processo aqui mesmo se a licença for inválida
+enforceOnlineLicense(licensePayload); // checagem online opcional + revogação remota periódica
 
 import app from "./app";
 import { initIO } from "./libs/socket";

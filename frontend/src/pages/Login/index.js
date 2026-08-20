@@ -17,7 +17,7 @@ import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
 import Container from "@material-ui/core/Container";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
-import LockClockIcon from "@material-ui/icons/LockClock";
+import LockIcon from "@material-ui/icons/Lock";
 import { versionSystem } from "../../../package.json";
 import { i18n } from "../../translate/i18n";
 import { nomeEmpresa } from "../../../package.json";
@@ -134,7 +134,7 @@ const Login = () => {
 				</div>
 				{planExpired ? (
 					<Box textAlign="center" px={2}>
-						<LockClockIcon className={classes.expiredIcon} />
+						<LockIcon className={classes.expiredIcon} />
 						<Typography variant="h6" className={classes.expiredTitle}>
 							Login vencido
 						</Typography>

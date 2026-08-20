@@ -78,7 +78,17 @@ isso.
 1. Acesse o painel → login
 2. Preencha nome do cliente e validade
 3. Clique em "Gerar licença"
-4. Copie a chave (`LICENSE_KEY`) que aparece na tela
+4. Copie a chave (`LICENSE_KEY`) que aparece na tela — e, se você já
+   configurou o token do GitHub (veja abaixo), copie também a **URL de
+   clone pronta**, que aparece junto
+
+### 3b. (Opcional, recomendado) Configure o token do GitHub no painel
+
+Também na tela de Configurações: salve um token fine-grained do GitHub,
+restrito só ao repositório `macbtools`. A partir daí, toda licença gerada já
+vem acompanhada da URL de clone pronta pra colar no instalador — o cliente
+não precisa lidar com token nenhum separadamente. Veja o passo a passo de
+como gerar esse token no `README.md` do repositório `macbtools-installer`.
 
 ### 4. Configure a instalação do MacbTools do cliente
 
@@ -159,3 +169,30 @@ confirmar a mensagem exata, e gere uma nova licença se for o caso.
 **"Quero desligar a checagem temporariamente pra debugar algo"**
 → Comente ou apague a linha `LICENSE_SECRET=` no `.env` (deixe em branco) e
 reinicie — a checagem é ignorada nesse caso.
+
+## Revogação remota (cliente inadimplente, por exemplo)
+
+O painel consegue **derrubar remotamente** a instalação de um cliente — não
+precisa mais esperar ele reiniciar o servidor.
+
+**Pra isso funcionar, três coisas precisam estar configuradas:**
+1. `LICENSE_SECRET` no painel (Configurações) — já coberto acima
+2. `LICENSE_KEY` no `.env` do cliente — já coberto acima
+3. **`LICENSE_PANEL_URL`** no `.env` do cliente, apontando pra URL do seu
+   painel (disponível pronta pra copiar na tela de Configurações do painel)
+
+**Como revogar:** no painel, na lista de licenças, clica em **"Revogar"** na
+linha do cliente. O backend dele consulta o painel automaticamente a cada
+poucas horas (e também sempre que reinicia) — na próxima checagem, o sistema
+dele para de funcionar sozinho.
+
+**Comportamento de segurança importante:** se o painel ficar fora do ar ou o
+cliente perder internet temporariamente, o sistema dele **continua
+funcionando normalmente** — só bloqueia com uma confirmação explícita de
+"revogada" vinda do painel, nunca por falha de conexão. Isso evita que uma
+instabilidade qualquer prejudique um cliente que está em dia.
+
+Se o cliente **não** tiver `LICENSE_PANEL_URL` configurado, a licença dele
+continua protegida (não roda sem `LICENSE_KEY` válida), só que sem a opção
+de revogação remota — nesse caso, "Revogar" no painel fica só como anotação
+sua.
