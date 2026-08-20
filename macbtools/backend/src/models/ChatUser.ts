@@ -1,0 +1,52 @@
+/**
+ * MacbTools - Plataforma de atendimento multicanal com IA
+ * Copyright (c) 2026 MacbTools / Macb Services. Todos os direitos reservados.
+ * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
+ */
+
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  BelongsTo,
+  ForeignKey
+} from "sequelize-typescript";
+import User from "./User";
+import Chat from "./Chat";
+
+@Table({ tableName: "ChatUsers" })
+class ChatUser extends Model<ChatUser> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @ForeignKey(() => Chat)
+  @Column
+  chatId: number;
+
+  @ForeignKey(() => User)
+  @Column
+  userId: number;
+
+  @Column
+  unreads: number;
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+
+  @BelongsTo(() => Chat)
+  chat: Chat;
+
+  @BelongsTo(() => User)
+  user: User;
+}
+
+export default ChatUser;
