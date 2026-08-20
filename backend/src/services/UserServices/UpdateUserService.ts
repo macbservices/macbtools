@@ -88,7 +88,9 @@ const UpdateUserService = async ({
     profile: user.profile,
     companyId: user.companyId,
     company,
-    queues: user.queues
+    queues: user.queues,
+    super: user.super,
+    allTicket: user.allTicket
   };
 
   return serializedUser;
