@@ -24,6 +24,12 @@ Sentry.init({ dsn: process.env.SENTRY_DSN });
 
 const app = express();
 
+// Necessário pra funcionar atrás do Cloudflare Tunnel/proxy reverso: sem
+// isso, o Express não reconhece a conexão como HTTPS de verdade, e cookies
+// com "secure: true" (necessário pro refresh token funcionar entre
+// subdomínios diferentes) não seriam enviados corretamente.
+app.set("trust proxy", 1);
+
 app.set("queues", {
   messageQueue,
   sendScheduledMessages

@@ -15,6 +15,14 @@ class ManagedSocket {
     this.callbacks = [];
     this.joins = [];
 
+    // Proteção: se por algum motivo o socket "de verdade" ainda não existe
+    // (ex: token acabou de expirar/mudar e a reconexão ainda não aconteceu),
+    // não tenta registrar nada nele — os métodos abaixo já checam isso e
+    // viram no-op, evitando o crash que travava a tela em branco.
+    if (!this.rawSocket) {
+      return;
+    }
+
     this.rawSocket.on("connect", () => {
       if (!this.rawSocket.recovered) {
         const refreshJoinsOnReady = () => {
@@ -38,6 +46,9 @@ class ManagedSocket {
     if (event === "ready" || event === "connect") {
       return this.socketManager.onReady(callback);
     }
+    if (!this.rawSocket) {
+      return;
+    }
     this.callbacks.push({event, callback});
     return this.rawSocket.on(event, callback);
   }
@@ -45,6 +56,9 @@ class ManagedSocket {
   off(event, callback) {
     const i = this.callbacks.findIndex((c) => c.event === event && c.callback === callback);
     this.callbacks.splice(i, 1);
+    if (!this.rawSocket) {
+      return;
+    }
     return this.rawSocket.off(event, callback);
   }
   
@@ -53,10 +67,18 @@ class ManagedSocket {
       this.joins.push({ event: event.substring(4), params });
       console.log("Joining", { event: event.substring(4), params});
     }
+    if (!this.rawSocket) {
+      return;
+    }
     return this.rawSocket.emit(event, ...params);
   }
   
   disconnect() {
+    if (!this.rawSocket) {
+      this.joins = [];
+      this.callbacks = [];
+      return;
+    }
     for (const j of this.joins) {
       this.rawSocket.emit(`leave${j.event}`, ...j.params);
     }
@@ -106,12 +128,16 @@ const SocketManager = {
       let token = JSON.parse(localStorage.getItem("token"));
 
       if (!token) {
+        this.currentCompanyId = -1;
+        this.currentUserId = -1;
         return new DummySocket();
       }
 
       const decoded = jwt.decode(token);
       if (!decoded || !decoded.exp) {
         console.warn("Invalid token, reload after refresh");
+        this.currentCompanyId = -1;
+        this.currentUserId = -1;
         setTimeout(() => {
           window.location.reload();
         },1000);
@@ -121,6 +147,8 @@ const SocketManager = {
 
       if ( Date.now() >= exp*1000) {
         console.warn("Expired token, reload after refresh");
+        this.currentCompanyId = -1;
+        this.currentUserId = -1;
         setTimeout(() => {
           window.location.reload();
         },1000);
@@ -175,7 +203,11 @@ const SocketManager = {
       callbackReady();
       return
     }
-    
+
+    if (!this.currentSocket) {
+      return;
+    }
+
     this.currentSocket.once("ready", () => {
       callbackReady();
     });
