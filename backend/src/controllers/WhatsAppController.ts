@@ -26,6 +26,11 @@ interface WhatsappData {
   status?: string;
   isDefault?: boolean;
   token?: string;
+  connectionType?: string;
+  cloudApiToken?: string;
+  cloudApiPhoneNumberId?: string;
+  cloudApiWabaId?: string;
+  cloudApiVerifyToken?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number;
@@ -59,6 +64,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     outOfHoursMessage,
     queueIds,
     token,
+    connectionType,
+    cloudApiToken,
+    cloudApiPhoneNumberId,
+    cloudApiWabaId,
+    cloudApiVerifyToken,
     //timeSendQueue,
     //sendIdQueue,
 	transferQueueId,
@@ -81,6 +91,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     queueIds,
     companyId,
     token,
+    connectionType,
+    cloudApiToken,
+    cloudApiPhoneNumberId,
+    cloudApiWabaId,
+    cloudApiVerifyToken,
     //timeSendQueue,
     //sendIdQueue,
 	transferQueueId,
