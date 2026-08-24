@@ -118,10 +118,15 @@ const CampaignModal = ({
     contactListId: "",
     tagListId: "Nenhuma",
     companyId,
+    sendType: "text", // "text" | "template"
+    templateName: "",
+    templateLanguage: "pt_BR",
   };
 
   const [campaign, setCampaign] = useState(initialState);
   const [whatsapps, setWhatsapps] = useState([]);
+  const [approvedTemplates, setApprovedTemplates] = useState([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [contactLists, setContactLists] = useState([]);
   const [messageTab, setMessageTab] = useState(0);
   const [attachment, setAttachment] = useState(null);
@@ -221,6 +226,27 @@ const CampaignModal = ({
     const file = head(e.target.files);
     if (file) {
       setAttachment(file);
+    }
+  };
+
+  const fetchTemplates = async (whatsappId) => {
+    if (!whatsappId) {
+      setApprovedTemplates([]);
+      return;
+    }
+    setLoadingTemplates(true);
+    try {
+      const { data } = await api.get(
+        `/whatsapp/${whatsappId}/cloudapi-templates`
+      );
+      setApprovedTemplates(
+        (data || []).filter((t) => t.status === "APPROVED")
+      );
+    } catch (err) {
+      setApprovedTemplates([]);
+      toastError(err);
+    } finally {
+      setLoadingTemplates(false);
     }
   };
 
@@ -380,7 +406,7 @@ const CampaignModal = ({
             }, 400);
           }}
         >
-          {({ values, errors, touched, isSubmitting }) => (
+          {({ values, errors, touched, isSubmitting, setFieldValue }) => (
             <Form>
               <DialogContent dividers>
                 <Grid spacing={2} container>
@@ -513,6 +539,12 @@ const CampaignModal = ({
                         name="whatsappId"
                         error={touched.whatsappId && Boolean(errors.whatsappId)}
                         disabled={!campaignEditable}
+                        onChange={(e) => {
+                          setFieldValue("whatsappId", e.target.value);
+                          if (values.sendType === "template") {
+                            fetchTemplates(e.target.value);
+                          }
+                        }}
                       >
                         <MenuItem value="">Nenhuma</MenuItem>
                         {whatsapps &&
@@ -568,6 +600,102 @@ const CampaignModal = ({
                       </Field>
                     </FormControl>
                   </Grid>
+                  <Grid xs={12} item>
+                    <FormControl variant="outlined" fullWidth margin="dense">
+                      <InputLabel id="sendType-selection-label">
+                        Tipo de disparo
+                      </InputLabel>
+                      <Field
+                        as={Select}
+                        label="Tipo de disparo"
+                        name="sendType"
+                        id="sendType"
+                        labelId="sendType-selection-label"
+                        value={values.sendType || "text"}
+                        onChange={(e) => {
+                          setFieldValue("sendType", e.target.value);
+                          if (e.target.value === "template" && values.whatsappId) {
+                            fetchTemplates(values.whatsappId);
+                          }
+                        }}
+                      >
+                        <MenuItem value="text">
+                          Texto livre (só quem já falou com você antes, ou conexão não-oficial)
+                        </MenuItem>
+                        <MenuItem value="template">
+                          Modelo aprovado pela Meta (inicia conversa com quem nunca falou antes, via API oficial)
+                        </MenuItem>
+                      </Field>
+                    </FormControl>
+                  </Grid>
+                  {values.sendType === "template" ? (
+                    <Grid xs={12} item>
+                      <Grid spacing={2} container>
+                        <Grid xs={12} md={8} item>
+                          <FormControl variant="outlined" fullWidth margin="dense">
+                            <InputLabel id="templateName-selection-label">
+                              {loadingTemplates
+                                ? "Carregando modelos..."
+                                : approvedTemplates.length
+                                ? "Modelo aprovado"
+                                : "Nenhum modelo aprovado encontrado"}
+                            </InputLabel>
+                            <Field
+                              as={Select}
+                              label="Modelo aprovado"
+                              name="templateName"
+                              id="templateName"
+                              labelId="templateName-selection-label"
+                              value={values.templateName || ""}
+                              disabled={loadingTemplates || !approvedTemplates.length}
+                              onChange={(e) => {
+                                setFieldValue("templateName", e.target.value);
+                                const chosen = approvedTemplates.find(
+                                  (t) => t.name === e.target.value
+                                );
+                                if (chosen) {
+                                  setFieldValue(
+                                    "templateLanguage",
+                                    chosen.language
+                                  );
+                                }
+                              }}
+                            >
+                              <MenuItem value="">Nenhum</MenuItem>
+                              {approvedTemplates.map((t) => (
+                                <MenuItem
+                                  key={`${t.name}-${t.language}`}
+                                  value={t.name}
+                                >
+                                  {t.name} ({t.language})
+                                </MenuItem>
+                              ))}
+                            </Field>
+                          </FormControl>
+                          {!loadingTemplates && !approvedTemplates.length && (
+                            <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
+                              Escolha uma conexão da API oficial acima pra
+                              carregar os modelos aprovados, ou aguarde a
+                              aprovação de algum modelo enviado à Meta.
+                            </div>
+                          )}
+                        </Grid>
+                        <Grid xs={12} md={4} item>
+                          <Field
+                            as={TextField}
+                            label="Idioma do modelo"
+                            name="templateLanguage"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            disabled
+                            placeholder="pt_BR"
+                            value={values.templateLanguage || "pt_BR"}
+                          />
+                        </Grid>
+                      </Grid>
+                    </Grid>
+                  ) : (
                   <Grid xs={12} item>
                     <Tabs
                       value={messageTab}
@@ -690,6 +818,7 @@ const CampaignModal = ({
                       )}
                     </Box>
                   </Grid>
+                  )}
                   {(campaign.mediaPath || attachment) && (
                     <Grid xs={12} item>
                       <Button startIcon={<AttachFileIcon />}>

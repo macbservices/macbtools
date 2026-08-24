@@ -23,6 +23,17 @@ const CheckContactNumber = async (
 ): Promise<IOnWhatsapp> => {
   const defaultWhatsapp = await GetDefaultWhatsApp(companyId);
 
+  // Conexões da API oficial (Cloud API) não têm sessão Baileys pra checar
+  // se o número existe no WhatsApp — a Meta não oferece esse tipo de
+  // verificação gratuita pela Cloud API. Confiamos no número fornecido
+  // nesse caso, em vez de marcar o contato como inválido por engano.
+  if (defaultWhatsapp.connectionType === "cloudapi") {
+    return {
+      jid: `${number}@s.whatsapp.net`,
+      exists: true
+    };
+  }
+
   const wbot = getWbot(defaultWhatsapp.id);
   const isNumberExit = await checker(number, wbot);
 

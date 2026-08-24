@@ -52,6 +52,9 @@ const SendCloudApiTextMessage = async ({
     return data;
   } catch (err: any) {
     const metaError = err?.response?.data?.error?.message || err.message;
+    console.log(
+      `ERR_CLOUDAPI_SEND_FAILED - corpo enviado: ${JSON.stringify({ to, body })}`
+    );
     throw new AppError(`ERR_CLOUDAPI_SEND_FAILED: ${metaError}`);
   }
 };
