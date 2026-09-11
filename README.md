@@ -48,6 +48,36 @@ passo completo.
 Para configurar a IA e a base de conhecimento após a instalação, veja o `INSTALL.md`
 deste repositório.
 
+## Integração com WhatsApp
+
+Cada conexão de WhatsApp é criada e configurada pela própria interface (tela de
+Conexões), sem necessidade de arquivos de configuração — os dados ficam salvos por
+conexão no banco de dados. Há dois modos disponíveis:
+
+- **Baileys (QR Code)** — conexão não-oficial e gratuita, feita escaneando o QR Code
+  com o WhatsApp do celular. É o modo padrão ao criar uma nova conexão.
+- **API Oficial (Meta Cloud API)** — conexão oficial via
+  [WhatsApp Business Platform](https://developers.facebook.com/docs/whatsapp), com
+  custo por mensagem cobrado pela Meta. Necessário para enviar mensagens de template
+  fora da janela de 24h de atendimento.
+
+### Configurando a API Oficial (Cloud API)
+
+1. Crie um app no [Meta for Developers](https://developers.facebook.com/) com o
+   produto **WhatsApp Business Platform** habilitado e obtenha o **Phone Number ID**,
+   o **WABA ID** (WhatsApp Business Account ID) e um **Access Token** permanente.
+2. Na tela de Conexões do painel, crie ou edite uma conexão e selecione o tipo
+   **"API Oficial (Meta Cloud API)"**.
+3. Preencha os campos **Token**, **Phone Number ID**, **WABA ID** e **Verify Token**
+   (este último é usado para validar o webhook configurado no app da Meta).
+4. Os modelos de mensagem (templates) são criados e submetidos para aprovação
+   diretamente no Meta Business Manager — este projeto não cria templates, apenas
+   consulta os que já existem na conta via Graph API
+   (`GET /whatsapp/:whatsappId/cloudapi-templates`).
+5. Ao criar uma campanha, escolha o tipo de envio **"Template"**: a lista mostrará
+   somente os templates já aprovados pela Meta para a conexão selecionada. Selecione
+   um, configure o público e envie.
+
 ## Licença / propriedade
 
 Projeto baseado em código de terceiros adquirido com autorização para personalização,
