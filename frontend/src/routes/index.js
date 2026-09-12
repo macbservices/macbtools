@@ -42,6 +42,7 @@ import Subscription from "../pages/Subscription/";
 import Files from "../pages/Files/";
 import Prompts from "../pages/Prompts";
 import KnowledgeBase from "../pages/KnowledgeBase";
+import NfExpirationTracker from "../pages/NfExpirationTracker";
 import QueueIntegration from "../pages/QueueIntegration";
 import ForgetPassword from "../pages/ForgetPassWord/"; // Reset PassWd
 
@@ -104,6 +105,7 @@ const Routes = () => {
                 <Route exact path="/files" component={Files} isPrivate />
                 <Route exact path="/prompts" component={Prompts} isPrivate />
                 <Route exact path="/knowledge-base" component={KnowledgeBase} isPrivate />
+                <Route exact path="/nf-expiration-tracker" component={NfExpirationTracker} isPrivate />
                 <Route exact path="/queue-integration" component={QueueIntegration} isPrivate />
 
                 <Route

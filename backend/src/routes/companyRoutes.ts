@@ -22,6 +22,14 @@ companyRoutes.put("/companies/:id/schedules",isAuth,CompanyController.updateSche
 companyRoutes.delete("/companies/:id", isAuth, isSuper, CompanyController.remove);
 companyRoutes.post("/companies/cadastro", CompanyController.store);
 
+// Funcionalidades habilitadas para a PRÓPRIA empresa do usuário logado
+// (qualquer perfil) - usado pelo painel pra decidir o que exibir no menu.
+companyRoutes.get(
+  "/companies/features/mine",
+  isAuth,
+  CompanyFeatureController.indexMine
+);
+
 companyRoutes.get(
   "/companies/:companyId/features",
   isAuth,

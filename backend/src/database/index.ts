@@ -30,6 +30,7 @@ import ContactList from "../models/ContactList";
 import ContactListItem from "../models/ContactListItem";
 import Campaign from "../models/Campaign";
 import CompanyFeature from "../models/CompanyFeature";
+import NfExpirationItem from "../models/NfExpirationItem";
 import CampaignSetting from "../models/CampaignSetting";
 import Baileys from "../models/Baileys";
 import CampaignShipping from "../models/CampaignShipping";
@@ -78,6 +79,7 @@ const models = [
   ContactListItem,
   Campaign,
   CompanyFeature,
+  NfExpirationItem,
   CampaignSetting,
   Baileys,
   CampaignShipping,

@@ -16,6 +16,17 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   return res.status(200).json(features);
 };
 
+// Usado pelo próprio painel do usuário logado (não-superadmin) pra decidir
+// o que exibir no menu - diferente de `index`, que é a tela de gestão do
+// superadmin e exige permissão sobre qualquer empresa.
+export const indexMine = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const features = await ListCompanyFeaturesService(companyId);
+
+  return res.status(200).json(features);
+};
+
 export const update = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.params;
   const { featureKey, enabled } = req.body;
