@@ -47,6 +47,16 @@ class Campaign extends Model<Campaign> {
   @Column({ defaultValue: "" })
   message5: string;
 
+  // Nome do modelo (template) aprovado pela Meta, usado pra iniciar
+  // conversas com leads que nunca falaram com a empresa antes (só se
+  // aplica a conexões da API oficial - Cloud API). Quando preenchido, a
+  // campanha manda esse template em vez do texto livre de message1.
+  @Column({ allowNull: true })
+  templateName: string;
+
+  @Column({ defaultValue: "pt_BR" })
+  templateLanguage: string;
+
   @Column({ defaultValue: "" })
   confirmationMessage1: string;
 

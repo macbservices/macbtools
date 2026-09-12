@@ -31,6 +31,7 @@ import { toast } from "react-toastify";
 import useCompanies from "../../hooks/useCompanies";
 import usePlans from "../../hooks/usePlans";
 import ModalUsers from "../ModalUsers";
+import ModalFeatures from "../ModalFeatures";
 import api from "../../services/api";
 import { head, isArray, has } from "lodash";
 import { useDate } from "../../hooks/useDate";
@@ -79,6 +80,7 @@ export function CompanyForm(props) {
   const classes = useStyles();
   const [plans, setPlans] = useState([]);
   const [modalUser, setModalUser] = useState(false);
+  const [modalFeatures, setModalFeatures] = useState(false);
   const [firstUser, setFirstUser] = useState({});
 
   const [record, setRecord] = useState({
@@ -190,6 +192,12 @@ export function CompanyForm(props) {
         companyId={initialValue.id}
         open={modalUser}
         onClose={handleCloseModalUsers}
+      />
+      <ModalFeatures
+        companyId={initialValue.id}
+        companyName={initialValue.name}
+        open={modalFeatures}
+        onClose={() => setModalFeatures(false)}
       />
       <Formik
         enableReinitialize
@@ -374,6 +382,18 @@ export function CompanyForm(props) {
                           color="primary"
                         >
                           Usuário
+                        </ButtonWithSpinner>
+                      </Grid>
+                      <Grid xs={6} md={1} item>
+                        <ButtonWithSpinner
+                          style={{ marginTop: 7 }}
+                          className={classes.fullWidth}
+                          loading={loading}
+                          onClick={() => setModalFeatures(true)}
+                          variant="contained"
+                          color="primary"
+                        >
+                          Funções
                         </ButtonWithSpinner>
                       </Grid>
                     </>

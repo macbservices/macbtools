@@ -104,7 +104,20 @@ const SocketManager = {
       }
 
       let token = JSON.parse(localStorage.getItem("token"));
-      const { exp } = jwt.decode(token);
+
+      if (!token) {
+        return new DummySocket();
+      }
+
+      const decoded = jwt.decode(token);
+      if (!decoded || !decoded.exp) {
+        console.warn("Invalid token, reload after refresh");
+        setTimeout(() => {
+          window.location.reload();
+        },1000);
+        return new DummySocket();
+      }
+      const { exp } = decoded;
 
       if ( Date.now() >= exp*1000) {
         console.warn("Expired token, reload after refresh");
@@ -116,10 +129,6 @@ const SocketManager = {
 
       this.currentCompanyId = companyId;
       this.currentUserId = userId;
-      
-      if (!token) {
-        return new DummySocket();
-      }
       
       this.currentSocket = openSocket(process.env.REACT_APP_BACKEND_URL, {
         transports: ["websocket"],

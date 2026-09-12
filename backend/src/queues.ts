@@ -34,6 +34,8 @@ import FilesOptions from './models/FilesOptions';
 import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
+import SendCloudApiTextMessage from "./services/CloudApiServices/SendCloudApiTextMessage";
+import SendCloudApiTemplateMessage from "./services/CloudApiServices/SendCloudApiTemplateMessage";
 
 
 const nodemailer = require('nodemailer');
@@ -357,8 +359,7 @@ async function getCampaign(id) {
       },
       {
         model: Whatsapp,
-        as: "whatsapp",
-        attributes: ["id", "name"]
+        as: "whatsapp"
       },
       {
         model: CampaignShipping,
@@ -623,6 +624,10 @@ async function handlePrepareContact(job) {
         contact
       );
       campaignShipping.message = `\u200c ${message}`;
+    } else if (campaign.templateName) {
+      campaignShipping.message = `[Modelo: ${campaign.templateName}]`;
+    } else {
+      campaignShipping.message = "";
     }
 
     if (campaign.confirmation) {
@@ -687,21 +692,27 @@ async function handleDispatchCampaign(job) {
     const { data } = job;
     const { campaignShippingId, campaignId }: DispatchCampaignData = data;
     const campaign = await getCampaign(campaignId);
-    const wbot = await GetWhatsappWbot(campaign.whatsapp);
-
-    if (!wbot) {
-      logger.error(`campaignQueue -> DispatchCampaign -> error: wbot not found`);
-      return;
-    }
 
     if (!campaign.whatsapp) {
       logger.error(`campaignQueue -> DispatchCampaign -> error: whatsapp not found`);
       return;
     }
 
-    if (!wbot?.user?.id) {
-      logger.error(`campaignQueue -> DispatchCampaign -> error: wbot user not found`);
-      return;
+    const isCloudApi = campaign.whatsapp.connectionType === "cloudapi";
+
+    let wbot: any = null;
+    if (!isCloudApi) {
+      wbot = await GetWhatsappWbot(campaign.whatsapp);
+
+      if (!wbot) {
+        logger.error(`campaignQueue -> DispatchCampaign -> error: wbot not found`);
+        return;
+      }
+
+      if (!wbot?.user?.id) {
+        logger.error(`campaignQueue -> DispatchCampaign -> error: wbot user not found`);
+        return;
+      }
     }
 
     logger.info(
@@ -717,46 +728,90 @@ async function handleDispatchCampaign(job) {
 
     const chatId = `${campaignShipping.number}@s.whatsapp.net`;
 
+    if (isCloudApi && campaign.templateName) {
+      await SendCloudApiTemplateMessage({
+        whatsapp: campaign.whatsapp,
+        to: campaignShipping.number,
+        templateName: campaign.templateName,
+        languageCode: campaign.templateLanguage
+      });
+
+      await campaignShipping.update({ deliveredAt: moment() });
+      await verifyAndFinalizeCampaign(campaign);
+
+      const io = getIO();
+      io.to(`company-${campaign.companyId}-mainchannel`).emit(`company-${campaign.companyId}-campaign`, {
+        action: "update",
+        record: campaign
+      });
+
+      logger.info(
+        `Campanha (modelo) enviada para: Campanha=${campaignId};Contato=${campaignShipping.contact.name}`
+      );
+      return;
+    }
+
     let body = campaignShipping.message;
 
     if (campaign.confirmation && campaignShipping.confirmation === null) {
       body = campaignShipping.confirmationMessage
     }
 
+    const sendCampaignText = async (text: string): Promise<void> => {
+      if (isCloudApi) {
+        const cleanText = (text || "").replace(/^\u200c\s*/, "").trim();
+        await SendCloudApiTextMessage({
+          whatsapp: campaign.whatsapp,
+          to: campaignShipping.number,
+          body: cleanText
+        });
+      } else {
+        await wbot.sendMessage(chatId, { text });
+      }
+    };
+
     if (!isNil(campaign.fileListId)) {
-      try {
-        const publicFolder = path.resolve(__dirname, "..", "public");
-        const files = await ShowFileService(campaign.fileListId, campaign.companyId)
-        const folder = path.resolve(publicFolder, "fileList", String(files.id))
-        for (const [index, file] of files.options.entries()) {
-          const options = await getMessageOptions(file.path, path.resolve(folder, file.path), file.name);
-          await wbot.sendMessage(chatId, { ...options });
-        };
-      } catch (error) {
-        logger.info(error);
+      if (isCloudApi) {
+        logger.info(
+          `campaignQueue -> DispatchCampaign -> envio de lista de arquivos ainda não suportado via Cloud API (Campanha=${campaignId})`
+        );
+      } else {
+        try {
+          const publicFolder = path.resolve(__dirname, "..", "public");
+          const files = await ShowFileService(campaign.fileListId, campaign.companyId)
+          const folder = path.resolve(publicFolder, "fileList", String(files.id))
+          for (const [index, file] of files.options.entries()) {
+            const options = await getMessageOptions(file.path, path.resolve(folder, file.path), file.name);
+            await wbot.sendMessage(chatId, { ...options });
+          };
+        } catch (error) {
+          logger.info(error);
+        }
       }
     }
 
     if (campaign.mediaPath) {
-      const publicFolder = path.resolve(__dirname, "..", "public");
-      const filePath = path.join(publicFolder, campaign.mediaPath);
+      if (isCloudApi) {
+        logger.info(
+          `campaignQueue -> DispatchCampaign -> envio de mídia ainda não suportado via Cloud API, enviando só o texto (Campanha=${campaignId})`
+        );
+        await sendCampaignText(body);
+      } else {
+        const publicFolder = path.resolve(__dirname, "..", "public");
+        const filePath = path.join(publicFolder, campaign.mediaPath);
 
-      const options = await getMessageOptions(campaign.mediaName, filePath, body);
-      if (Object.keys(options).length) {
-        await wbot.sendMessage(chatId, { ...options });
+        const options = await getMessageOptions(campaign.mediaName, filePath, body);
+        if (Object.keys(options).length) {
+          await wbot.sendMessage(chatId, { ...options });
+        }
       }
     }
     else {
       if (campaign.confirmation && campaignShipping.confirmation === null) {
-        await wbot.sendMessage(chatId, {
-          text: body
-        });
+        await sendCampaignText(body);
         await campaignShipping.update({ confirmationRequestedAt: moment() });
       } else {
-
-        await wbot.sendMessage(chatId, {
-          text: body
-        });
+        await sendCampaignText(body);
       }
     }
     await campaignShipping.update({ deliveredAt: moment() });

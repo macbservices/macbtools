@@ -13,6 +13,7 @@ import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import SendCloudApiTextMessage from "../CloudApiServices/SendCloudApiTextMessage";
+import CreateMessageService from "../MessageServices/CreateMessageService";
 
 import formatBody from "../../helpers/Mustache";
 
@@ -32,12 +33,34 @@ const SendWhatsAppMessage = async ({
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
 
   if (whatsapp?.connectionType === "cloudapi") {
+    const formattedBody = formatBody(body, ticket.contact);
     const sentMessage = await SendCloudApiTextMessage({
       whatsapp,
       to: ticket.contact.number,
-      body: formatBody(body, ticket.contact)
+      body: formattedBody
     });
-    await ticket.update({ lastMessage: formatBody(body, ticket.contact) });
+
+    // Diferente do Baileys (que "vê" sozinho as mensagens que ele mesmo
+    // envia), a Cloud API não avisa nada disso automaticamente — sem isso,
+    // a mensagem sai pro WhatsApp mas nunca aparece salva no painel.
+    const waMessageId =
+      sentMessage?.messages?.[0]?.id || `cloudapi-${Date.now()}`;
+
+    const message = await CreateMessageService({
+      messageData: {
+        id: waMessageId,
+        ticketId: ticket.id,
+        contactId: ticket.contactId,
+        body: formattedBody,
+        fromMe: true,
+        read: true,
+        mediaType: "chat"
+      },
+      companyId: ticket.companyId
+    });
+
+    await ticket.update({ lastMessage: formattedBody });
+
     return sentMessage;
   }
 
