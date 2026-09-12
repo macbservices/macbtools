@@ -18,6 +18,7 @@ import Company from "./models/Company";
 import { startQueueProcess } from "./queues";
 import { TransferTicketQueue } from "./wbotTransferTicketQueue";
 import cron from "node-cron";
+import CheckNfExpirationsService from "./services/NfExpirationServices/CheckNfExpirationsService";
 
 const server = app.listen(process.env.PORT, async () => {
   const companies = await Company.findAll();
@@ -45,6 +46,15 @@ cron.schedule("* * * * *", async () => {
     logger.error(error);
   }
 
+});
+
+cron.schedule("0 8 * * *", async () => {
+  try {
+    logger.info(`Verificando vencimentos de notas fiscais`);
+    await CheckNfExpirationsService();
+  } catch (error) {
+    logger.error(error);
+  }
 });
 
 initIO(server);

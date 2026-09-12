@@ -48,6 +48,7 @@ import ToDoList from "../pages/ToDoList/";
 import toastError from "../errors/toastError";
 import { makeStyles } from "@material-ui/core/styles";
 import { AllInclusive, AttachFile, BlurCircular, DeviceHubOutlined, Schedule, MenuBook } from '@material-ui/icons';
+import ReceiptIcon from '@material-ui/icons/Receipt';
 import usePlans from "../hooks/usePlans";
 import Typography from "@material-ui/core/Typography";
 import useVersion from "../hooks/useVersion";
@@ -152,6 +153,7 @@ const MainListItems = (props) => {
   const [showSchedules, setShowSchedules] = useState(false);
   const [showInternalChat, setShowInternalChat] = useState(false);
   const [showExternalApi, setShowExternalApi] = useState(false);
+  const [showNfExpirationTracker, setShowNfExpirationTracker] = useState(false);
 
 
   const [invisible, setInvisible] = useState(true);
@@ -181,6 +183,19 @@ const MainListItems = (props) => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
   }, [searchParam]);
+
+  useEffect(() => {
+    async function fetchCompanyFeatures() {
+      try {
+        const { data } = await api.get("/companies/features/mine");
+        const nfFeature = data.find((f) => f.key === "nfExpirationTracker");
+        setShowNfExpirationTracker(Boolean(nfFeature?.enabled));
+      } catch (err) {
+        setShowNfExpirationTracker(false);
+      }
+    }
+    fetchCompanyFeatures();
+  }, []);
 
   useEffect(() => {
     async function fetchData() {
@@ -346,6 +361,14 @@ const MainListItems = (props) => {
         primary={i18n.t("mainDrawer.listItems.tags")}
         icon={<LocalOfferIcon />}
       />
+
+      {showNfExpirationTracker && (
+        <ListItemLink
+          to="/nf-expiration-tracker"
+          primary="Controle de validade"
+          icon={<ReceiptIcon />}
+        />
+      )}
 
       <ListItemLink
         to="/chats"

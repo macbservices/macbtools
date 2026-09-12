@@ -9,6 +9,7 @@ import isAuth from "../middleware/isAuth";
 import isSuper from "../middleware/isSuper";
 
 import * as CompanyController from "../controllers/CompanyController";
+import * as CompanyFeatureController from "../controllers/CompanyFeatureController";
 
 const companyRoutes = express.Router();
 
@@ -20,6 +21,27 @@ companyRoutes.put("/companies/:id", isAuth, isSuper, CompanyController.update);
 companyRoutes.put("/companies/:id/schedules",isAuth,CompanyController.updateSchedules);
 companyRoutes.delete("/companies/:id", isAuth, isSuper, CompanyController.remove);
 companyRoutes.post("/companies/cadastro", CompanyController.store);
+
+// Funcionalidades habilitadas para a PRÓPRIA empresa do usuário logado
+// (qualquer perfil) - usado pelo painel pra decidir o que exibir no menu.
+companyRoutes.get(
+  "/companies/features/mine",
+  isAuth,
+  CompanyFeatureController.indexMine
+);
+
+companyRoutes.get(
+  "/companies/:companyId/features",
+  isAuth,
+  isSuper,
+  CompanyFeatureController.index
+);
+companyRoutes.put(
+  "/companies/:companyId/features",
+  isAuth,
+  isSuper,
+  CompanyFeatureController.update
+);
 
 // Rota para listar o plano da empresa
 companyRoutes.get("/companies/listPlan/:id", isAuth, CompanyController.listPlan);

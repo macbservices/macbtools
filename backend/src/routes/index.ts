@@ -40,6 +40,7 @@ import cloudApiRoutes from "./cloudApiRoutes";
 import queueIntegrationRoutes from "./queueIntegrationRoutes";
 import forgotsRoutes from "./forgotPasswordRoutes";
 import versionRouter from "./versionRoutes";
+import nfExpirationRoutes from "./nfExpirationRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -77,5 +78,6 @@ routes.use(cloudApiRoutes);
 routes.use(queueIntegrationRoutes);
 routes.use(forgotsRoutes);
 routes.use(versionRouter);
+routes.use(nfExpirationRoutes);
 
 export default routes;

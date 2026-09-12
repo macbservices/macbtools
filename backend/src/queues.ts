@@ -624,6 +624,10 @@ async function handlePrepareContact(job) {
         contact
       );
       campaignShipping.message = `\u200c ${message}`;
+    } else if (campaign.templateName) {
+      campaignShipping.message = `[Modelo: ${campaign.templateName}]`;
+    } else {
+      campaignShipping.message = "";
     }
 
     if (campaign.confirmation) {
