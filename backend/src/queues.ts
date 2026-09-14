@@ -343,6 +343,18 @@ async function handleVerifyCampaigns(job) {
 }
 
 async function getCampaign(id) {
+  // "isWhatsappValid" só é um sinal confiável pra conexões Baileys (checado
+  // de verdade via wbot.onWhatsApp). Em conexões Cloud API esse campo não
+  // tem significado real - a Meta nem oferece esse tipo de checagem, e um
+  // modelo aprovado serve justamente pra alcançar quem nunca conversou
+  // antes (lead frio). Filtrar por ele nessas conexões só exclui contatos
+  // válidos por engano (ex: importados antes de existir a checagem certa).
+  const campaignRow = await Campaign.findByPk(id, { attributes: ["whatsappId"] });
+  const campaignWhatsapp = campaignRow
+    ? await Whatsapp.findByPk(campaignRow.whatsappId, { attributes: ["connectionType"] })
+    : null;
+  const skipValidityFilter = campaignWhatsapp?.connectionType === "cloudapi";
+
   return await Campaign.findByPk(id, {
     include: [
       {
@@ -354,7 +366,7 @@ async function getCampaign(id) {
             model: ContactListItem,
             as: "contacts",
             attributes: ["id", "name", "number", "email", "isWhatsappValid"],
-            where: { isWhatsappValid: true }
+            ...(skipValidityFilter ? {} : { where: { isWhatsappValid: true } })
           }
         ]
       },

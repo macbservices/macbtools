@@ -78,7 +78,13 @@ const CampaignReport = () => {
     if (mounted.current && has(campaign, "shipping")) {
       if (has(campaign, "contactList")) {
         const contactList = get(campaign, "contactList");
-        const valids = contactList.contacts.filter((c) => c.isWhatsappValid);
+        // "isWhatsappValid" só é um sinal confiável em conexões Baileys -
+        // em Cloud API não existe essa checagem de verdade (e modelo
+        // aprovado alcança lead frio mesmo assim), então conta todo mundo.
+        const isCloudApi = campaign.whatsapp?.connectionType === "cloudapi";
+        const valids = isCloudApi
+          ? contactList.contacts
+          : contactList.contacts.filter((c) => c.isWhatsappValid);
         setValidContacts(valids.length);
       }
 
