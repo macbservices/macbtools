@@ -70,6 +70,11 @@ class Whatsapp extends Model<Whatsapp> {
   @Column(DataType.TEXT)
   cloudApiVerifyToken: string;
 
+  // ID do App da Meta (developers.facebook.com) conectado a essa WABA -
+  // necessário só pra criar modelos com imagem no cabeçalho pelo painel.
+  @Column(DataType.TEXT)
+  cloudApiAppId: string;
+
   @Column
   battery: string;
 

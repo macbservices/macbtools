@@ -31,6 +31,7 @@ import ContactListItem from "../models/ContactListItem";
 import Campaign from "../models/Campaign";
 import CompanyFeature from "../models/CompanyFeature";
 import NfExpirationItem from "../models/NfExpirationItem";
+import CloudApiTemplate from "../models/CloudApiTemplate";
 import CampaignSetting from "../models/CampaignSetting";
 import Baileys from "../models/Baileys";
 import CampaignShipping from "../models/CampaignShipping";
@@ -80,6 +81,7 @@ const models = [
   Campaign,
   CompanyFeature,
   NfExpirationItem,
+  CloudApiTemplate,
   CampaignSetting,
   Baileys,
   CampaignShipping,

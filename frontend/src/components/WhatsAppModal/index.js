@@ -85,6 +85,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     cloudApiPhoneNumberId: "",
     cloudApiWabaId: "",
     cloudApiVerifyToken: "",
+    cloudApiAppId: "",
     //timeSendQueue: 0,
     //sendIdQueue: 0,
     expiresInactiveMessage: "",
@@ -286,6 +287,14 @@ const whatsappData = {
                       as={TextField}
                       label="Verify Token do Webhook (defina uma senha própria)"
                       name="cloudApiVerifyToken"
+                      variant="outlined"
+                      margin="dense"
+                      fullWidth
+                    />
+                    <Field
+                      as={TextField}
+                      label="App ID da Meta (opcional - só pra criar modelos com imagem pelo painel)"
+                      name="cloudApiAppId"
                       variant="outlined"
                       margin="dense"
                       fullWidth

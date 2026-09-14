@@ -29,6 +29,7 @@ interface Request {
   cloudApiPhoneNumberId?: string;
   cloudApiWabaId?: string;
   cloudApiVerifyToken?: string;
+  cloudApiAppId?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number;
@@ -62,6 +63,7 @@ const CreateWhatsAppService = async ({
   cloudApiPhoneNumberId,
   cloudApiWabaId,
   cloudApiVerifyToken,
+  cloudApiAppId,
   //timeSendQueue,
   //sendIdQueue,
   transferQueueId,
@@ -178,6 +180,7 @@ const CreateWhatsAppService = async ({
       cloudApiPhoneNumberId,
       cloudApiWabaId,
       cloudApiVerifyToken,
+  cloudApiAppId,
       //timeSendQueue,
       //sendIdQueue,
 	  transferQueueId,

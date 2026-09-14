@@ -5,10 +5,14 @@
  */
 
 import express from "express";
+import multer from "multer";
 import isAuth from "../middleware/isAuth";
+import uploadConfig from "../config/upload";
 
 import * as WhatsAppController from "../controllers/WhatsAppController";
 import * as CloudApiTemplatesController from "../controllers/CloudApiTemplatesController";
+
+const upload = multer(uploadConfig);
 
 const whatsappRoutes = express.Router();
 
@@ -22,6 +26,13 @@ whatsappRoutes.get(
   "/whatsapp/:whatsappId/cloudapi-templates",
   isAuth,
   CloudApiTemplatesController.index
+);
+
+whatsappRoutes.post(
+  "/whatsapp/:whatsappId/cloudapi-templates",
+  isAuth,
+  upload.single("file"),
+  CloudApiTemplatesController.store
 );
 
 whatsappRoutes.put("/whatsapp/:whatsappId", isAuth, WhatsAppController.update);

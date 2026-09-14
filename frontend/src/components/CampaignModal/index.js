@@ -701,6 +701,18 @@ const CampaignModal = ({
                             (c) => c.type === "HEADER" && c.format === "IMAGE"
                           );
                           if (!needsHeaderImage) return null;
+                          if (chosen?.headerImageUrl && !campaign.mediaPath && !attachment) {
+                            return (
+                              <Grid xs={12} item>
+                                <div style={{ fontSize: 12, color: "#2e7d32", marginTop: 4 }}>
+                                  Esse modelo exige imagem no cabeçalho, mas já
+                                  tem uma salva (criada junto com o modelo) -
+                                  não precisa anexar nada.
+                                </div>
+                              </Grid>
+                            );
+                          }
+                          if (campaign.mediaPath || attachment) return null;
                           return (
                             <Grid xs={12} item>
                               <div style={{ fontSize: 12, color: "#b26a00", marginTop: 4 }}>

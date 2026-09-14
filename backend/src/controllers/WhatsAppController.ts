@@ -31,6 +31,7 @@ interface WhatsappData {
   cloudApiPhoneNumberId?: string;
   cloudApiWabaId?: string;
   cloudApiVerifyToken?: string;
+  cloudApiAppId?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number;
@@ -69,6 +70,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     cloudApiPhoneNumberId,
     cloudApiWabaId,
     cloudApiVerifyToken,
+    cloudApiAppId,
     //timeSendQueue,
     //sendIdQueue,
 	transferQueueId,
@@ -96,6 +98,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     cloudApiPhoneNumberId,
     cloudApiWabaId,
     cloudApiVerifyToken,
+    cloudApiAppId,
     //timeSendQueue,
     //sendIdQueue,
 	transferQueueId,

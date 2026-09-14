@@ -36,6 +36,7 @@ import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import SendCloudApiTextMessage from "./services/CloudApiServices/SendCloudApiTextMessage";
 import SendCloudApiTemplateMessage from "./services/CloudApiServices/SendCloudApiTemplateMessage";
+import CloudApiTemplate from "./models/CloudApiTemplate";
 
 
 const nodemailer = require('nodemailer');
@@ -740,10 +741,24 @@ async function handleDispatchCampaign(job) {
         // Se a campanha tem uma mídia anexada, usamos ela como imagem do
         // cabeçalho do modelo (obrigatório pra modelos aprovados com HEADER
         // tipo imagem - a Meta rejeita o envio sem isso, mesmo já tendo uma
-        // imagem de exemplo cadastrada na aprovação).
-        const headerImageUrl = campaign.mediaPath
+        // imagem de exemplo cadastrada na aprovação). Se não tiver anexo
+        // manual, mas o modelo foi criado pelo próprio painel (Criador de
+        // Modelos), reaproveita automaticamente a imagem salva na criação -
+        // evita que o usuário precise anexar de novo em toda campanha.
+        let headerImageUrl = campaign.mediaPath
           ? `${process.env.BACKEND_URL}/public/${campaign.mediaPath}`
           : undefined;
+
+        if (!headerImageUrl) {
+          const savedTemplate = await CloudApiTemplate.findOne({
+            where: {
+              whatsappId: campaign.whatsapp.id,
+              name: campaign.templateName,
+              language: campaign.templateLanguage
+            }
+          });
+          headerImageUrl = savedTemplate?.headerImageUrl || undefined;
+        }
 
         await SendCloudApiTemplateMessage({
           whatsapp: campaign.whatsapp,

@@ -43,6 +43,7 @@ import api from "../../services/api";
 import WhatsAppModal from "../../components/WhatsAppModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import QrcodeModal from "../../components/QrcodeModal";
+import CloudApiTemplateModal from "../../components/CloudApiTemplateModal";
 import { i18n } from "../../translate/i18n";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 import toastError from "../../errors/toastError";
@@ -110,6 +111,26 @@ const Connections = () => {
 	const [qrModalOpen, setQrModalOpen] = useState(false);
 	const [selectedWhatsApp, setSelectedWhatsApp] = useState(null);
 	const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+	const [templateModalOpen, setTemplateModalOpen] = useState(false);
+	const [templateModalWhatsappId, setTemplateModalWhatsappId] = useState(null);
+	const [showTemplateCreator, setShowTemplateCreator] = useState(false);
+
+	React.useEffect(() => {
+		(async () => {
+			try {
+				const { data } = await api.get("/companies/features/mine");
+				const feature = data.find((f) => f.key === "metaTemplateCreator");
+				setShowTemplateCreator(Boolean(feature?.enabled));
+			} catch (err) {
+				setShowTemplateCreator(false);
+			}
+		})();
+	}, []);
+
+	const handleOpenTemplateModal = (whatsAppId) => {
+		setTemplateModalWhatsappId(whatsAppId);
+		setTemplateModalOpen(true);
+	};
 	const confirmationModalInitialState = {
 		action: "",
 		title: "",
@@ -256,6 +277,16 @@ const Connections = () => {
 						{i18n.t("connections.buttons.connecting")}
 					</Button>
 				)}
+				{whatsApp.connectionType === "cloudapi" && showTemplateCreator && (
+					<Button
+						size="small"
+						variant="outlined"
+						color="primary"
+						onClick={() => handleOpenTemplateModal(whatsApp.id)}
+					>
+						Criar modelo
+					</Button>
+				)}
 			</>
 		);
 	};
@@ -318,6 +349,11 @@ const Connections = () => {
 				open={whatsAppModalOpen}
 				onClose={handleCloseWhatsAppModal}
 				whatsAppId={!qrModalOpen && selectedWhatsApp?.id}
+			/>
+			<CloudApiTemplateModal
+				open={templateModalOpen}
+				onClose={() => setTemplateModalOpen(false)}
+				whatsappId={templateModalWhatsappId}
 			/>
 			<MainHeader>
 				<Title>{i18n.t("connections.title")}</Title>
