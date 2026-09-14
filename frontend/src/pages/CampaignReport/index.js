@@ -112,7 +112,7 @@ const CampaignReport = () => {
       if (data.record.id === +campaignId) {
         setCampaign(data.record);
 
-        if (data.record.status === "FINALIZADA") {
+        if (data.record.status === "FINALIZADA" || data.record.status === "FINALIZADA_ERRO") {
           setTimeout(() => {
             findCampaign();
           }, 5000);
@@ -145,6 +145,8 @@ const CampaignReport = () => {
         return "Cancelada";
       case "FINALIZADA":
         return "Finalizada";
+      case "FINALIZADA_ERRO":
+        return "Finalizada com falhas";
       default:
         return val;
     }

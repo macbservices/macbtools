@@ -736,12 +736,35 @@ async function handleDispatchCampaign(job) {
     // encerra por aqui, sem passar pela lógica de texto livre/mídia
     // abaixo (templates têm estrutura própria, não usam "body" solto).
     if (isCloudApi && campaign.templateName) {
-      await SendCloudApiTemplateMessage({
-        whatsapp: campaign.whatsapp,
-        to: campaignShipping.number,
-        templateName: campaign.templateName,
-        languageCode: campaign.templateLanguage
-      });
+      try {
+        // Se a campanha tem uma mídia anexada, usamos ela como imagem do
+        // cabeçalho do modelo (obrigatório pra modelos aprovados com HEADER
+        // tipo imagem - a Meta rejeita o envio sem isso, mesmo já tendo uma
+        // imagem de exemplo cadastrada na aprovação).
+        const headerImageUrl = campaign.mediaPath
+          ? `${process.env.BACKEND_URL}/public/${campaign.mediaPath}`
+          : undefined;
+
+        await SendCloudApiTemplateMessage({
+          whatsapp: campaign.whatsapp,
+          to: campaignShipping.number,
+          templateName: campaign.templateName,
+          languageCode: campaign.templateLanguage,
+          headerImageUrl
+        });
+
+        logger.info(
+          `Campanha (modelo) enviada para: Campanha=${campaignId};Contato=${campaignShipping.contact.name}`
+        );
+      } catch (err: any) {
+        // Não deixa o erro subir pro catch geral: sem isso, o registro nunca
+        // recebe deliveredAt e a campanha fica presa em "EM_ANDAMENTO" pra
+        // sempre, mesmo quando a falha é definitiva (ex: modelo exige um
+        // componente - imagem/variável - que não foi enviado).
+        logger.error(
+          `campaignQueue -> DispatchCampaign -> falha ao enviar modelo: Campanha=${campaignId};Contato=${campaignShipping.contact.name};erro=${err.message}`
+        );
+      }
 
       await campaignShipping.update({ deliveredAt: moment() });
       await verifyAndFinalizeCampaign(campaign);
@@ -752,9 +775,6 @@ async function handleDispatchCampaign(job) {
         record: campaign
       });
 
-      logger.info(
-        `Campanha (modelo) enviada para: Campanha=${campaignId};Contato=${campaignShipping.contact.name}`
-      );
       return;
     }
 
@@ -782,16 +802,16 @@ async function handleDispatchCampaign(job) {
       }
     };
 
-    if (!isNil(campaign.fileListId)) {
-      if (isCloudApi) {
-        // TODO: envio de lista de arquivos ainda não suportado via Cloud
-        // API (precisa do endpoint de upload de mídia da Meta). Por
-        // enquanto, esse tipo de campanha só funciona em conexões Baileys.
-        logger.info(
-          `campaignQueue -> DispatchCampaign -> envio de lista de arquivos ainda não suportado via Cloud API (Campanha=${campaignId})`
-        );
-      } else {
-        try {
+    try {
+      if (!isNil(campaign.fileListId)) {
+        if (isCloudApi) {
+          // TODO: envio de lista de arquivos ainda não suportado via Cloud
+          // API (precisa do endpoint de upload de mídia da Meta). Por
+          // enquanto, esse tipo de campanha só funciona em conexões Baileys.
+          logger.info(
+            `campaignQueue -> DispatchCampaign -> envio de lista de arquivos ainda não suportado via Cloud API (Campanha=${campaignId})`
+          );
+        } else {
           const publicFolder = path.resolve(__dirname, "..", "public");
           const files = await ShowFileService(campaign.fileListId, campaign.companyId)
           const folder = path.resolve(publicFolder, "fileList", String(files.id))
@@ -799,37 +819,42 @@ async function handleDispatchCampaign(job) {
             const options = await getMessageOptions(file.path, path.resolve(folder, file.path), file.name);
             await wbot.sendMessage(chatId, { ...options });
           };
-        } catch (error) {
-          logger.info(error);
         }
       }
-    }
 
-    if (campaign.mediaPath) {
-      if (isCloudApi) {
-        // TODO: envio de mídia ainda não suportado via Cloud API — manda
-        // só o texto por enquanto, pra não perder a campanha inteira.
-        logger.info(
-          `campaignQueue -> DispatchCampaign -> envio de mídia ainda não suportado via Cloud API, enviando só o texto (Campanha=${campaignId})`
-        );
-        await sendCampaignText(body);
-      } else {
-        const publicFolder = path.resolve(__dirname, "..", "public");
-        const filePath = path.join(publicFolder, campaign.mediaPath);
+      if (campaign.mediaPath) {
+        if (isCloudApi) {
+          // TODO: envio de mídia ainda não suportado via Cloud API — manda
+          // só o texto por enquanto, pra não perder a campanha inteira.
+          logger.info(
+            `campaignQueue -> DispatchCampaign -> envio de mídia ainda não suportado via Cloud API, enviando só o texto (Campanha=${campaignId})`
+          );
+          await sendCampaignText(body);
+        } else {
+          const publicFolder = path.resolve(__dirname, "..", "public");
+          const filePath = path.join(publicFolder, campaign.mediaPath);
 
-        const options = await getMessageOptions(campaign.mediaName, filePath, body);
-        if (Object.keys(options).length) {
-          await wbot.sendMessage(chatId, { ...options });
+          const options = await getMessageOptions(campaign.mediaName, filePath, body);
+          if (Object.keys(options).length) {
+            await wbot.sendMessage(chatId, { ...options });
+          }
         }
       }
-    }
-    else {
-      if (campaign.confirmation && campaignShipping.confirmation === null) {
-        await sendCampaignText(body);
-        await campaignShipping.update({ confirmationRequestedAt: moment() });
-      } else {
-        await sendCampaignText(body);
+      else {
+        if (campaign.confirmation && campaignShipping.confirmation === null) {
+          await sendCampaignText(body);
+          await campaignShipping.update({ confirmationRequestedAt: moment() });
+        } else {
+          await sendCampaignText(body);
+        }
       }
+    } catch (err: any) {
+      // Mesma lógica do caminho de modelo acima: sem isso, uma falha aqui
+      // (ex: número inválido, mídia corrompida, timeout da API) deixa a
+      // campanha presa em "EM_ANDAMENTO" pra sempre.
+      logger.error(
+        `campaignQueue -> DispatchCampaign -> falha ao enviar: Campanha=${campaignId};Contato=${campaignShipping.contact.name};erro=${err.message}`
+      );
     }
     await campaignShipping.update({ deliveredAt: moment() });
 

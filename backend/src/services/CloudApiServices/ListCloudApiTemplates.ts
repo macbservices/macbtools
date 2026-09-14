@@ -20,7 +20,7 @@ const ListCloudApiTemplates = async (whatsapp: Whatsapp): Promise<any[]> => {
     );
   }
 
-  const url = `https://graph.facebook.com/${CLOUD_API_VERSION}/${whatsapp.cloudApiWabaId}/message_templates?fields=name,status,language,category&limit=100`;
+  const url = `https://graph.facebook.com/${CLOUD_API_VERSION}/${whatsapp.cloudApiWabaId}/message_templates?fields=name,status,language,category,components&limit=100`;
 
   try {
     const { data } = await axios.get(url, {

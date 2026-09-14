@@ -219,6 +219,8 @@ const Campaigns = () => {
         return "Cancelada";
       case "FINALIZADA":
         return "Finalizada";
+      case "FINALIZADA_ERRO":
+        return "Finalizada com falhas";
       default:
         return val;
     }

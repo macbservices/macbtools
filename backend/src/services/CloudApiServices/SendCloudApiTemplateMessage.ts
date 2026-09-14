@@ -15,6 +15,7 @@ interface SendTemplateRequest {
   to: string; // número do destinatário, formato internacional sem "+", ex: 5511999999999
   templateName: string;
   languageCode: string; // ex: "pt_BR"
+  headerImageUrl?: string; // obrigatório se o modelo foi aprovado com HEADER tipo IMAGE
 }
 
 // Envia uma mensagem de modelo (template) aprovado pela Meta, via Cloud
@@ -27,7 +28,8 @@ const SendCloudApiTemplateMessage = async ({
   whatsapp,
   to,
   templateName,
-  languageCode
+  languageCode,
+  headerImageUrl
 }: SendTemplateRequest): Promise<any> => {
   if (!whatsapp.cloudApiToken || !whatsapp.cloudApiPhoneNumberId) {
     throw new AppError(
@@ -43,6 +45,19 @@ const SendCloudApiTemplateMessage = async ({
 
   const url = `https://graph.facebook.com/${CLOUD_API_VERSION}/${whatsapp.cloudApiPhoneNumberId}/messages`;
 
+  // Modelos aprovados com HEADER do tipo imagem exigem que a imagem seja
+  // enviada em TODO disparo (o "example" cadastrado na Meta vale só pra
+  // aprovação, não é reaproveitado automaticamente) - por isso o
+  // "components" só entra quando temos uma URL pública de imagem.
+  const components = headerImageUrl
+    ? [
+        {
+          type: "header",
+          parameters: [{ type: "image", image: { link: headerImageUrl } }]
+        }
+      ]
+    : undefined;
+
   try {
     const { data } = await axios.post(
       url,
@@ -53,7 +68,8 @@ const SendCloudApiTemplateMessage = async ({
         type: "template",
         template: {
           name: templateName,
-          language: { code: languageCode || "pt_BR" }
+          language: { code: languageCode || "pt_BR" },
+          ...(components ? { components } : {})
         }
       },
       {
@@ -71,7 +87,8 @@ const SendCloudApiTemplateMessage = async ({
       `ERR_CLOUDAPI_TEMPLATE_SEND_FAILED - corpo enviado: ${JSON.stringify({
         to,
         templateName,
-        languageCode
+        languageCode,
+        headerImageUrl
       })}`
     );
     throw new AppError(`ERR_CLOUDAPI_TEMPLATE_SEND_FAILED: ${metaError}`);

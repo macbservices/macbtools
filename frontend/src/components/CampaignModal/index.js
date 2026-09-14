@@ -693,6 +693,24 @@ const CampaignModal = ({
                             value={values.templateLanguage || "pt_BR"}
                           />
                         </Grid>
+                        {(() => {
+                          const chosen = approvedTemplates.find(
+                            (t) => t.name === values.templateName
+                          );
+                          const needsHeaderImage = chosen?.components?.some(
+                            (c) => c.type === "HEADER" && c.format === "IMAGE"
+                          );
+                          if (!needsHeaderImage) return null;
+                          return (
+                            <Grid xs={12} item>
+                              <div style={{ fontSize: 12, color: "#b26a00", marginTop: 4 }}>
+                                Esse modelo exige uma imagem no cabeçalho. Anexe
+                                uma imagem usando o botão "Anexar" no rodapé
+                                desta tela, ou o envio será rejeitado pela Meta.
+                              </div>
+                            </Grid>
+                          );
+                        })()}
                       </Grid>
                     </Grid>
                   ) : (
