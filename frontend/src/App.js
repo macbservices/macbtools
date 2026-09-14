@@ -35,6 +35,15 @@ const App = () => {
         []
     );
 
+    // Paleta padronizada com o CRM Base Premium (arquétipo "Suíço Minimal"):
+    // acento único (índigo -> violeta), neutros levemente azulados em vez de
+    // cinza puro, e a mesma escala de raio/tipografia. Os nomes dos tokens
+    // seguem os mesmos de antes de propósito - são usados em dezenas de
+    // componentes - só os valores foram realinhados à nova paleta.
+    const corPrincipal = "#4f46e5";
+    const corPrincipal2 = "#7c3aed";
+    const gradPrincipal = `linear-gradient(135deg, ${corPrincipal}, ${corPrincipal2})`;
+
     const theme = createTheme(
         {
             scrollbarStyles: {
@@ -44,7 +53,7 @@ const App = () => {
                 },
                 "&::-webkit-scrollbar-thumb": {
                     boxShadow: 'inset 0 0 6px rgba(0, 0, 0, 0.3)',
-                    backgroundColor: "#682EE3",
+                    backgroundColor: corPrincipal,
                 },
             },
             scrollbarStylesSoft: {
@@ -52,38 +61,48 @@ const App = () => {
                     width: "8px",
                 },
                 "&::-webkit-scrollbar-thumb": {
-                    backgroundColor: mode === "light" ? "#F3F3F3" : "#333333",
+                    backgroundColor: mode === "light" ? "#f4f5fb" : "#1c1e2b",
                 },
+            },
+            typography: {
+                fontFamily: "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+            },
+            shape: {
+                borderRadius: 14,
             },
             palette: {
                 type: mode,
-                primary: { main: mode === "light" ? "#682EE3" : "#FFFFFF" },
-                textPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                borderPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                dark: { main: mode === "light" ? "#333333" : "#F3F3F3" },
-                light: { main: mode === "light" ? "#F3F3F3" : "#333333" },
-                tabHeaderBackground: mode === "light" ? "#EEE" : "#666",
-                optionsBackground: mode === "light" ? "#fafafa" : "#333",
-				options: mode === "light" ? "#fafafa" : "#666",
+                primary: { main: corPrincipal },
+                secondary: { main: corPrincipal2 },
+                success: { main: mode === "light" ? "#16a34a" : "#4ade80" },
+                error: { main: mode === "light" ? "#dc2626" : "#f87171" },
+                warning: { main: mode === "light" ? "#b45309" : "#fbbf24" },
+                textPrimary: corPrincipal,
+                borderPrimary: corPrincipal,
+                dark: { main: mode === "light" ? "#1a1c2e" : "#eef0f6" },
+                light: { main: mode === "light" ? "#f4f5fb" : "#1c1e2b" },
+                tabHeaderBackground: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+                optionsBackground: mode === "light" ? "#f4f5fb" : "#0d0e15",
+				options: mode === "light" ? "#f4f5fb" : "#1c1e2b",
 				fontecor: mode === "light" ? "#128c7e" : "#fff",
-                fancyBackground: mode === "light" ? "#fafafa" : "#333",
-				bordabox: mode === "light" ? "#eee" : "#333",
-				newmessagebox: mode === "light" ? "#eee" : "#333",
-				inputdigita: mode === "light" ? "#fff" : "#666",
-				contactdrawer: mode === "light" ? "#fff" : "#666",
-				announcements: mode === "light" ? "#ededed" : "#333",
-				login: mode === "light" ? "#fff" : "#1C1C1C",
-				announcementspopover: mode === "light" ? "#fff" : "#666",
-				chatlist: mode === "light" ? "#eee" : "#666",
-				boxlist: mode === "light" ? "#ededed" : "#666",
-				boxchatlist: mode === "light" ? "#ededed" : "#333",
-                total: mode === "light" ? "#fff" : "#222",
-                messageIcons: mode === "light" ? "grey" : "#F3F3F3",
-                inputBackground: mode === "light" ? "#FFFFFF" : "#333",
-                barraSuperior: mode === "light" ? "linear-gradient(to right, #682EE3, #682EE3 , #682EE3)" : "#666",
-				boxticket: mode === "light" ? "#EEE" : "#666",
-				campaigntab: mode === "light" ? "#ededed" : "#666",
-				mediainput: mode === "light" ? "#ededed" : "#1c1c1c",
+                fancyBackground: mode === "light" ? "#f4f5fb" : "#0d0e15",
+				bordabox: mode === "light" ? "#e4e5f0" : "#262838",
+				newmessagebox: mode === "light" ? "#e4e5f0" : "#262838",
+				inputdigita: mode === "light" ? "#fff" : "#1c1e2b",
+				contactdrawer: mode === "light" ? "#fff" : "#0d0e15",
+				announcements: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+				login: mode === "light" ? "#fff" : "#12131c",
+				announcementspopover: mode === "light" ? "#fff" : "#1c1e2b",
+				chatlist: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+				boxlist: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+				boxchatlist: mode === "light" ? "#f4f5fb" : "#0d0e15",
+                total: mode === "light" ? "#fff" : "#0d0e15",
+                messageIcons: mode === "light" ? "#7d8195" : "#9aa0b5",
+                inputBackground: mode === "light" ? "#FFFFFF" : "#1c1e2b",
+                barraSuperior: mode === "light" ? gradPrincipal : "#0d0e15",
+				boxticket: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+				campaigntab: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+				mediainput: mode === "light" ? "#f4f5fb" : "#12131c",
             },
             mode,
         },
