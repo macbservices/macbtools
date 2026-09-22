@@ -73,6 +73,10 @@ function temDono(colecao) {
     'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
     'anuncios', 'ajuda', 'arquivos'
     /* MODULOS:COLECOES — completar nas fases seguintes */
+    // ⚠️ `chats` DE PROPÓSITO não está nesta lista — tem regra própria
+    // baseada em quem participa da conversa, não em ser da mesma empresa
+    // (ver bloco dedicado mais abaixo). Colocar aqui reabriria a leitura
+    // pra empresa inteira via a regra genérica.
   ];
 }
 
@@ -93,7 +97,7 @@ function temRegraPropria(colecao) {
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
     'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
-    'anuncios', 'ajuda', 'arquivos'
+    'anuncios', 'ajuda', 'arquivos', 'chats'
   ];
 }
 
@@ -255,6 +259,31 @@ match /dados/app/ajuda/{id} {
 }
 match /dados/app/arquivos/{id} {
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+// Subcoleção — a regra genérica de /dados/app/{colecao}/{id} só cobre 2
+// níveis (coleção/documento), não alcança um caminho deste tamanho. Bloco
+// dedicado, mesmo raciocínio de `chats/mensagens` logo abaixo.
+match /dados/app/arquivos/{listaId}/itens/{itemId} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Chat interno (equipe-a-equipe, não é WhatsApp) — acesso por PARTICIPANTE,
+// não por empresa: ao contrário de tudo mais neste arquivo, ser da mesma
+// empresa não basta pra ler uma conversa alheia. `chats` fica de fora de
+// `temDono` de propósito (ver comentário lá em cima) — sem isso, a regra
+// genérica reabriria a leitura pra empresa inteira.
+match /dados/app/chats/{chatId} {
+  allow read: if request.auth != null && request.auth.uid in resource.data.participantes;
+  allow write: if false;
+}
+match /dados/app/chats/{chatId}/mensagens/{msgId} {
+  // `get()` no documento pai porque a mensagem em si não guarda a lista de
+  // participantes (seria repetir o mesmo array em cada mensagem à toa) —
+  // só o `empresaId`, que não é a trava aqui, é só dado auxiliar.
+  allow read: if request.auth != null
+    && request.auth.uid in get(/databases/$(database)/documents/dados/app/chats/$(chatId)).data.participantes;
   allow write: if false;
 }
 

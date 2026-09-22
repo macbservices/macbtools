@@ -55,5 +55,11 @@ export {
   removerListaDeArquivos,
 } from './arquivos/gerir-arquivo.js';
 
-// Fases seguintes (chat interno, financeiro, ...) entram aqui à medida que
-// forem implementadas — ver docs/decisoes.md, "Estado da migração".
+export {
+  criarChat,
+  enviarMensagemDeChat,
+  marcarChatComoLido,
+} from './chat-interno/gerir-chat.js';
+
+// Fases seguintes (financeiro, ...) entram aqui à medida que forem
+// implementadas — ver docs/decisoes.md, "Estado da migração".

@@ -43,6 +43,7 @@ export const adicionarItemNaListaDeArquivos = onCall(async request => {
   await assertGestorDaEmpresa(request.auth, snapLista.data().empresaId);
 
   const ref = await db.collection(`dados/app/arquivos/${listaId}/itens`).add({
+    empresaId: snapLista.data().empresaId, // repetido aqui (não só no pai) porque a regra do item lê direto deste campo, sem get() no pai
     nome: nome.trim(),
     urlArquivo,
     tipoMidia: tipoMidia || 'documento',
