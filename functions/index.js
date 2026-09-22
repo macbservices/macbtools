@@ -44,5 +44,16 @@ export {
   removerItemDeConhecimento,
 } from './ia/gerir-item-conhecimento.js';
 
-// Fases seguintes (financeiro, ...) entram aqui à medida que forem
-// implementadas — ver docs/decisoes.md, "Estado da migração".
+// Fase 6 — extras: anúncios, ajuda, arquivos (dashboard não tem Cloud
+// Function própria — lê `tickets`/`usuarios` que já existem, ver
+// modules/macbtools-dashboard/)
+export { criarAnuncio, removerAnuncio } from './anuncios/gerir-anuncio.js';
+export { criarItemDeAjuda, removerItemDeAjuda } from './ajuda/gerir-ajuda.js';
+export {
+  criarListaDeArquivos,
+  adicionarItemNaListaDeArquivos,
+  removerListaDeArquivos,
+} from './arquivos/gerir-arquivo.js';
+
+// Fases seguintes (chat interno, financeiro, ...) entram aqui à medida que
+// forem implementadas — ver docs/decisoes.md, "Estado da migração".

@@ -70,7 +70,8 @@ function temDono(colecao) {
   return colecao in [
     'tickets', 'mensagens', 'contatos', 'conexoes', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
-    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento'
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
+    'anuncios', 'ajuda', 'arquivos'
     /* MODULOS:COLECOES — completar nas fases seguintes */
   ];
 }
@@ -91,7 +92,8 @@ function temRegraPropria(colecao) {
   return colecao in [
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
-    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento'
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
+    'anuncios', 'ajuda', 'arquivos'
   ];
 }
 
@@ -236,6 +238,22 @@ match /dados/app/prompts/{id} {
   allow write: if false;
 }
 match /dados/app/base-de-conhecimento/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 6 — extras. `anuncios` e `ajuda` são escritos só por admin
+// (`assertAdmin` nas Functions — não existe mais `isSuper` cross-empresa,
+// ver docs/decisoes.md item 1), lidos por toda a equipe.
+match /dados/app/anuncios/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/ajuda/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/arquivos/{id} {
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
   allow write: if false;
 }
