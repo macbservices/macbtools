@@ -283,6 +283,40 @@ opcional, documentada nos próprios arquivos) é o mesmo padrão que
 visível aqui porque `mensageria.js` precisou repassar a injeção por mais uma
 camada (`processarMensagemDeTextoRecebida` → `conduzirRespostaDeIA`).
 
+## 12. Fase 6 — extras
+
+- **Dashboard**: agregações puras no client (`modules/macbtools-dashboard/
+  estatisticas.js`), não uma Cloud Function — Firestore não tem `GROUP BY`,
+  e o volume de tickets de uma empresa cabe na tela sem paginação. Gráfico
+  de barras em SVG desenhado à mão (zero biblioteca de gráfico).
+- **Chat interno, anúncios, ajuda, arquivos**: sem surpresa — mesmo padrão
+  de CRUD + Cloud Function + regra dedicada das fases anteriores. Achei e
+  corrigi duas lacunas reais de regra enquanto escrevia isto (subcoleções
+  `chats/mensagens` e `arquivos/itens` não cobertas pela regra genérica de
+  2 níveis, e `chats` precisando de acesso por participante — ver
+  `firestore.rules.fragment` e o commit desta fase).
+- **"Login vencido" implementado de verdade**: `acessoDaEmpresaNoPrazo()`
+  em `firestore.rules.fragment` — mesmo raciocínio de `acessoNoPrazo()`
+  (checa contra o relógio do servidor a cada acesso, não por tarefa
+  noturna), só que pro `dueDate` da EMPRESA (`empresas/{id}.dueDate`), não
+  da pessoa. `admin` nunca é barrado por isso — administra todas as
+  empresas da instalação, não "pertence" a uma que possa vencer. Isso é o
+  que faz `marcarFaturaComoPaga` (functions/financeiro/gerir-fatura.js)
+  realmente liberar o acesso, não só marcar um registro contábil.
+- **Financeiro sem gateway conectado**, registrado e não escondido: o app
+  atual usa Gerencianet/PIX; esta reescrita não tem credenciais de gateway
+  pra testar contra API real (mesma situação do token da Meta — é decisão
+  do dono, não omissão). O que foi construído: registrar fatura manualmente
+  e marcar como paga (atualiza `dueDate` da empresa, libera o acesso na
+  hora — sem depender de webhook nenhum). Quando um gateway for escolhido,
+  as 6 regras já documentadas no crm-base-premium (preço decidido no
+  servidor, acesso só por webhook, webhook com segredo próprio, chave via
+  `cofre.js`, cancelar fácil, vencimento por relógio do servidor) valem
+  direto — a última já está pronta, é o mesmo `acessoDaEmpresaNoPrazo()`.
+- **Bug pego antes de rodar**: um `#` de comentário estilo Python escapou
+  pro meio de `gerir-fatura.js` (devia ser `//`) — pego pelo
+  `node --check` antes de qualquer teste rodar, não em produção.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
@@ -300,7 +334,8 @@ camada (`processarMensagemDeTextoRecebida` → `conduzirRespostaDeIA`).
 - [x] Fase 5 — IA atendente (os 3 consertos do INSTALL.md preservados — ver
       item 11; transcrição de áudio por Whisper não entra, mensagens de
       mídia ainda são TODO desde a Fase 1)
-- [ ] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos, financeiro)
+- [x] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos,
+      financeiro — sem gateway de pagamento conectado, ver item 12)
 - [ ] Fase 7 — Endurecimento de segurança (isolado, sem integrar)
 
 ### O que falta para o critério de aceite completo da Fase 1

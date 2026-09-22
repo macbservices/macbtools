@@ -61,5 +61,6 @@ export {
   marcarChatComoLido,
 } from './chat-interno/gerir-chat.js';
 
-// Fases seguintes (financeiro, ...) entram aqui à medida que forem
-// implementadas — ver docs/decisoes.md, "Estado da migração".
+// Fase 6 (financeiro) — sem gateway conectado ainda, ver
+// functions/financeiro/gerir-fatura.js.
+export { criarFaturaManual, marcarFaturaComoPaga } from './financeiro/gerir-fatura.js';

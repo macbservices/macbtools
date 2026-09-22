@@ -34,11 +34,33 @@ function acessoNoPrazo() {
     || meuCadastro().acessoAte > request.time;
 }
 
+// O "login vencido" do app atual (tela de assinatura em atraso —
+// `Company.dueDate`, distinto de `LICENSE_KEY`, ver docs/decisoes.md item 1
+// pra não confundir os dois): checado no MESMO lugar e do MESMO jeito que
+// `acessoNoPrazo()` acima checa a pessoa — contra o relógio do servidor, na
+// hora do acesso, não por tarefa noturna. `admin` nunca é barrado por isso
+// (é quem administra TODAS as empresas da instalação, não é "de" uma
+// empresa que possa vencer). Empresa sem `dueDate` ainda (cadastro antigo,
+// ou plano sem cobrança) não bloqueia ninguém — mesma regra de
+// "campo ausente = sem prazo" do `acessoNoPrazo()`.
+function minhaEmpresaDoc() {
+  return get(/databases/$(database)/documents/empresas/$(minhaEmpresa())).data;
+}
+function acessoDaEmpresaNoPrazo() {
+  return meuCadastro().papel == 'admin'
+    || minhaEmpresa() == null
+    || !exists(/databases/$(database)/documents/empresas/$(minhaEmpresa()))
+    || !('dueDate' in minhaEmpresaDoc())
+    || minhaEmpresaDoc().dueDate == null
+    || minhaEmpresaDoc().dueDate > request.time;
+}
+
 function ehDaEquipe() {
   return request.auth != null
     && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
     && meuCadastro().ativo == true
-    && acessoNoPrazo();
+    && acessoNoPrazo()
+    && acessoDaEmpresaNoPrazo();
 }
 
 function ehAdmin() {
@@ -73,6 +95,9 @@ function temDono(colecao) {
     'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
     'anuncios', 'ajuda', 'arquivos'
     /* MODULOS:COLECOES — completar nas fases seguintes */
+    // ⚠️ `faturas` também DE PROPÓSITO fora desta lista — é dinheiro,
+    // "admin lê" e não "quem é da equipe lê" (a regra genérica libera pra
+    // ehDaEquipe(), ampla demais pra fatura). Bloco dedicado mais abaixo.
     // ⚠️ `chats` DE PROPÓSITO não está nesta lista — tem regra própria
     // baseada em quem participa da conversa, não em ser da mesma empresa
     // (ver bloco dedicado mais abaixo). Colocar aqui reabriria a leitura
@@ -97,7 +122,7 @@ function temRegraPropria(colecao) {
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
     'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
-    'anuncios', 'ajuda', 'arquivos', 'chats'
+    'anuncios', 'ajuda', 'arquivos', 'chats', 'faturas'
   ];
 }
 
@@ -136,6 +161,12 @@ match /empresas/{id} {
   allow read: if ehAdmin();
   allow write: if false; // sempre por Cloud Function (nunca escrita direta de dueDate/plano)
 }
+// Nota: mesmo um `gestor`/`membro` sem permissão de LER este documento
+// direto ainda tem o campo `dueDate` dele CONFERIDO a cada acesso — ver
+// `acessoDaEmpresaNoPrazo()` lá em cima, que faz `get()` neste mesmo
+// caminho por dentro da regra (não conta como "ler o documento" pro efeito
+// desta permissão; é a mesma técnica que `acessoNoPrazo()` já usa pra
+// `usuarios/{uid}`).
 
 // ⚠️ CAMINHO: `dados/app/conexoes/{id}`, e não `/conexoes/{id}` na raiz —
 // diferente de `usuarios`/`empresas` acima. É onde as Cloud Functions
@@ -278,6 +309,16 @@ match /dados/app/chats/{chatId} {
   allow read: if request.auth != null && request.auth.uid in resource.data.participantes;
   allow write: if false;
 }
+// Financeiro — é dinheiro, só admin lê (mesma régua do próprio chassis pra
+// "ofertas, cupons": ver comentário no topo deste arquivo). Sem gateway
+// conectado ainda (functions/financeiro/gerir-fatura.js) — quando conectar,
+// o webhook do gateway grava aqui via Admin SDK, que ignora esta regra do
+// mesmo jeito que ignora todas as outras.
+match /dados/app/faturas/{id} {
+  allow read: if ehAdmin();
+  allow write: if false;
+}
+
 match /dados/app/chats/{chatId}/mensagens/{msgId} {
   // `get()` no documento pai porque a mensagem em si não guarda a lista de
   // participantes (seria repetir o mesmo array em cada mensagem à toa) —
