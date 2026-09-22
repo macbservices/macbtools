@@ -416,6 +416,41 @@ auditoria, não mais um lugar pra vazar credencial se um dia vazar.
 `modules/macbtools-equipe/module.js`: tela que faltava pra usar tudo isto
 — convidar, trocar papel, ativar/desativar, remover.
 
+## 15. Fase 7 (fechamento) — revisão de logging + o que só dá pra fazer com um projeto Firebase real
+
+**Revisão de logging, feita**: `grep` em todo `functions/`/`cloud-run/baileys-worker/src/`
+(fora `node_modules`) por qualquer `console.*` que mencione `request.data`,
+`apiKey`, `token`, `senha`, `password`, `segredo` ou `secret` — zero
+resultados. Todo log de erro nesta transformação segue o padrão registrado
+em `cofre.js` desde a Fase 1: nunca `console.error(e)` cru perto de um
+segredo (o SDK às vezes devolve o pedido original dentro do erro), sempre
+só `e.message` e o NOME do segredo/recurso, nunca o valor.
+
+**Pendente, e só dá pra fazer com um projeto Firebase/GCP real** (fora do
+alcance desta preparação isolada — ver docs/decisoes.md, "Onde o código do
+módulo vai morar"), registrado aqui pra não ser esquecido na integração:
+
+- **App Check** em todas as Cloud Functions e no Storage — exige registrar
+  o app num provedor (reCAPTCHA Enterprise ou App Attest/Play Integrity)
+  dentro do Console do Firebase; não existe equivalente local/emulador
+  completo pra isto.
+- **Cloud Armor** no serviço Cloud Run do worker Baileys e no endpoint
+  público do webhook Meta — é configuração de Load Balancer/rede do GCP,
+  precisa do projeto e do serviço já publicados.
+- **Backup automatizado do Firestore** — `gcloud firestore backups
+  schedules create`, também no nível do projeto GCP real.
+- **Trava central de licença** (decisão 1, item substituído pelo `LICENSE_KEY`
+  descontinuado) — se o dono pedir uma de volta, é o momento de desenhá-la,
+  não existe hoje nenhuma referência pronta pra copiar.
+
+O que ESTE trabalho garante, sem depender de nada disso: toda a lógica de
+autorização (papel, empresa, prazo, participante) já está nas regras do
+Firestore — a camada que o `CLAUDE.md` do chassis chama de "a única trava
+real" — testada contra o emulador de verdade, não just declarada. App
+Check/Cloud Armor são camadas A MAIS (defesa contra abuso de tráfego/bot),
+não a fundação; a fundação (quem pode ler/escrever o quê) já está pronta e
+comprovada.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
@@ -435,23 +470,26 @@ auditoria, não mais um lugar pra vazar credencial se um dia vazar.
       mídia ainda são TODO desde a Fase 1)
 - [x] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos,
       financeiro — sem gateway de pagamento conectado, ver item 12)
-- [ ] Fase 7 — Endurecimento de segurança (isolado, sem integrar)
+- [x] Fase 7 — Endurecimento de segurança (isolado, sem integrar) — suíte de
+      regras contra o emulador real (achou e corrigiu um bug de isolamento
+      real), gestão de equipe (lacuna fundamental fechada), auditoria em
+      ações sensíveis, revisão de logging. App Check/Cloud Armor/backup
+      automatizado ficam pendentes por dependerem de um projeto Firebase
+      real — ver item 15.
 
 ### O que falta para o critério de aceite completo da Fase 1
 
-O código está escrito e a parte pura tem 19 testes automatizados passando
-(`functions/test/*.test.js`), cobrindo: verificação de assinatura do webhook,
-montagem do payload/URL da Graph API, tratamento de erro da Meta sem vazar o
-token, e validação dos campos obrigatórios de uma conexão. Isso prova que a
-LÓGICA está certa.
+`firebase-tools` e o emulador já estão configurados e testados (Fase 7 —
+`npm run test:regras` roda contra o emulador de verdade). O código de envio
+via Meta Cloud API está escrito e testado na parte pura (171 testes
+automatizados no total: unitários + regras). Isso prova que a LÓGICA está
+certa.
 
-O que ainda não foi feito, e não dá para fazer sem informação de fora deste
+O que ainda falta, e não dá pra fazer sem informação de fora deste
 repositório: um **teste de ponta a ponta com credenciais reais da Meta**
-(token permanente, Phone Number ID, App Secret de um número de teste) rodando
-contra o emulador do Firebase — que é o critério de aceite que o dono pediu
-explicitamente ("disparos de verdade"). Isso precisa de:
-1. `firebase-tools` instalado e um projeto Firebase de desenvolvimento
-   configurado (não existe ainda neste ambiente).
-2. Credenciais de teste da Meta Cloud API — não posso gerar isso sozinho,
-   precisam vir do dono (podem ser as mesmas já configuradas em produção, ou
-   um número de teste novo do Meta for Developers).
+(token permanente, Phone Number ID, App Secret) enviando/recebendo uma
+mensagem de verdade — o critério de aceite que o dono pediu explicitamente
+("disparos de verdade"). O dono já foi orientado a pegar essas credenciais
+no Meta for Developers (app "MacbTools" já existe lá, achado durante a
+sessão) — falta ele colar aqui Phone Number ID + Token + App Secret +
+Verify Token pra este teste específico acontecer.
