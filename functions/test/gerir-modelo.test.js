@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import {
   normalizarNomeDeModelo,
+  contarVariaveis,
   validarModelo,
   montarRequisicaoDeModelo,
   chamarGraphApiCriarModelo,
@@ -19,10 +20,50 @@ test('normalizarNomeDeModelo devolve vazio pra entrada vazia/só símbolo (não 
   assert.equal(normalizarNomeDeModelo(undefined), '');
 });
 
-test('validarModelo aceita categoria/idioma/corpo válidos', () => {
+test('contarVariaveis conta {{1}}, {{2}}... únicas no corpo', () => {
+  assert.equal(contarVariaveis('Olá {{1}}, seu pedido {{2}} chegou'), 2);
+  assert.equal(contarVariaveis('Sem variável nenhuma'), 0);
+  assert.equal(contarVariaveis('{{1}} repetida {{1}} de novo'), 1);
+  assert.equal(contarVariaveis(''), 0);
+});
+
+test('validarModelo aceita categoria/idioma/corpo válidos sem variável', () => {
   assert.deepEqual(
-    validarModelo({ nome: 'Confirmação', idioma: 'pt_BR', categoria: 'UTILITY', corpo: 'Olá {{1}}' }),
+    validarModelo({ nome: 'Confirmação', idioma: 'pt_BR', categoria: 'UTILITY', corpo: 'Pedido confirmado.' }),
     [],
+  );
+});
+
+test('validarModelo aceita corpo com variável QUANDO vem exemplo pra cada uma (a Meta exige isso)', () => {
+  assert.deepEqual(
+    validarModelo({
+      nome: 'Confirmação',
+      idioma: 'pt_BR',
+      categoria: 'UTILITY',
+      corpo: 'Olá {{1}}, pedido {{2}}',
+      exemplo: ['Maria', '12345'],
+    }),
+    [],
+  );
+});
+
+// Achado testando contra a Graph API real: a Meta REJEITA automaticamente
+// (INVALID_FORMAT) um modelo com variável sem exemplo — por isso isto é
+// validado aqui, não só descoberto depois de submeter.
+test('validarModelo acusa variável no corpo sem exemplo suficiente', () => {
+  assert.deepEqual(
+    validarModelo({ nome: 'x', idioma: 'pt_BR', categoria: 'UTILITY', corpo: 'Olá {{1}}, pedido {{2}}' }),
+    ['corpo usa 2 variável(is) ({{1}}, {{2}}...) — preencha um exemplo pra cada uma (a Meta rejeita sem isso)'],
+  );
+  assert.deepEqual(
+    validarModelo({
+      nome: 'x',
+      idioma: 'pt_BR',
+      categoria: 'UTILITY',
+      corpo: 'Olá {{1}}, pedido {{2}}',
+      exemplo: ['Maria'],
+    }),
+    ['corpo usa 2 variável(is) ({{1}}, {{2}}...) — preencha um exemplo pra cada uma (a Meta rejeita sem isso)'],
   );
 });
 
@@ -58,6 +99,38 @@ test('montarRequisicaoDeModelo monta a URL e o corpo exatos da Graph API, com o 
     category: 'UTILITY',
     components: [{ type: 'BODY', text: 'Olá {{1}}, seu pedido {{2}} foi confirmado.' }],
   });
+});
+
+test('montarRequisicaoDeModelo inclui example.body_text quando o corpo tem variável e exemplo foi passado', () => {
+  const { corpo } = montarRequisicaoDeModelo({
+    wabaId: '1406363887843896',
+    nome: 'Confirmação de Pedido',
+    idioma: 'pt_BR',
+    categoria: 'UTILITY',
+    corpo: 'Olá {{1}}, seu pedido {{2}} foi confirmado.',
+    exemplo: ['Maria', '12345'],
+  });
+
+  assert.deepEqual(corpo.components, [
+    {
+      type: 'BODY',
+      text: 'Olá {{1}}, seu pedido {{2}} foi confirmado.',
+      example: { body_text: [['Maria', '12345']] },
+    },
+  ]);
+});
+
+test('montarRequisicaoDeModelo NÃO inclui example quando o corpo não tem variável, mesmo se exemplo vier preenchido por engano', () => {
+  const { corpo } = montarRequisicaoDeModelo({
+    wabaId: '999',
+    nome: 'x',
+    idioma: 'pt_BR',
+    categoria: 'UTILITY',
+    corpo: 'Sem variável nenhuma.',
+    exemplo: ['isso aqui não devia aparecer'],
+  });
+
+  assert.deepEqual(corpo.components, [{ type: 'BODY', text: 'Sem variável nenhuma.' }]);
 });
 
 test('chamarGraphApiCriarModelo manda Bearer token e devolve id/status devolvidos pela Meta', async () => {

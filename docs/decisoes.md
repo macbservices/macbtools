@@ -451,6 +451,38 @@ Check/Cloud Armor são camadas A MAIS (defesa contra abuso de tráfego/bot),
 não a fundação; a fundação (quem pode ler/escrever o quê) já está pronta e
 comprovada.
 
+## 16. Teste de ponta a ponta com a Meta real — modelo de mensagem submetido e aprovação pendente
+
+O critério de aceite da Fase 1 ("disparos de verdade") foi cumprido: com um
+número de teste descartável registrado de verdade na Meta (App MacbTools,
+`business_id` já existente), token de acesso e App Secret reais, o fluxo de
+`functions/whatsapp-cloud/gerir-modelo.js` foi executado contra a Graph API
+de produção da Meta (não o emulador) — `criarModeloDeMensagem` submeteu um
+modelo real, que a Meta aceitou com `status: "PENDING"` (fila de revisão
+real, fora do controle deste código).
+
+**Achado real nesse teste, corrigido**: a primeira tentativa (corpo com
+`{{1}}` sem exemplo) voltou `REJECTED`/`INVALID_FORMAT` — a Meta exige um
+`example.body_text` pra qualquer variável usada no corpo, senão rejeita
+automaticamente antes até de entrar em revisão humana. `validarModelo`
+agora acusa isso ANTES de submeter (variável sem exemplo correspondente é
+erro de validação, não só uma rejeição silenciosa depois), e
+`montarRequisicaoDeModelo` inclui `example.body_text` quando um exemplo é
+passado — coberto em `functions/test/gerir-modelo.test.js`.
+
+**Limitação encontrada, da mesma família do item 15**: `criarConexaoCloudApi`
+(e qualquer function que grave em `functions/_lib/cofre.js`) chama o Secret
+Manager de verdade — não existe emulador local pra ele. Isso significa que
+"criar uma conexão API Oficial" **pela tela do preview local** falha com
+`PERMISSION_DENIED` contra um projeto demo (`demo-comunidade-ninja`), porque
+não é um projeto GCP real. O teste de ponta a ponta acima contornou isso
+chamando a mesma função pura (`chamarGraphApiCriarModelo`,
+`chamarGraphApiListarModelos`) fora do emulador, com o token lido de um
+arquivo local temporário (apagado depois do teste) em vez do cofre — prova
+que a LÓGICA de integração com a Meta está certa; só "salvar o token no
+cofre pela tela" depende de um projeto Firebase real pra ser testado
+(mesma pendência do App Check/Cloud Armor/backup do item 15).
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,

@@ -33,8 +33,16 @@ export function normalizarNomeDeModelo(bruto) {
     .replace(/^_+|_+$/g, '');
 }
 
+// Quantas variáveis {{1}}, {{2}}... o corpo usa — a Meta REJEITA
+// automaticamente (INVALID_FORMAT) um modelo com variável sem um exemplo de
+// preenchimento, achado testando contra a API real (ver docs/decisoes.md).
+export function contarVariaveis(corpo) {
+  const encontradas = new Set((corpo || '').match(/\{\{\d+\}\}/g) || []);
+  return encontradas.size;
+}
+
 // Pura, testável sem Firebase.
-export function validarModelo({ nome, idioma, categoria, corpo }) {
+export function validarModelo({ nome, idioma, categoria, corpo, exemplo }) {
   const erros = [];
   if (!normalizarNomeDeModelo(nome)) erros.push('nome é obrigatório');
   if (!idioma?.trim()) erros.push('idioma é obrigatório (ex.: pt_BR)');
@@ -42,25 +50,42 @@ export function validarModelo({ nome, idioma, categoria, corpo }) {
     erros.push(`categoria precisa ser uma de: ${CATEGORIAS_VALIDAS.join(', ')}`);
   }
   if (!corpo?.trim()) erros.push('corpo é obrigatório');
+
+  const totalDeVariaveis = contarVariaveis(corpo);
+  if (totalDeVariaveis > 0) {
+    const totalDeExemplos = Array.isArray(exemplo) ? exemplo.filter(v => v?.trim()).length : 0;
+    if (totalDeExemplos < totalDeVariaveis) {
+      erros.push(
+        `corpo usa ${totalDeVariaveis} variável(is) ({{1}}, {{2}}...) — preencha um exemplo pra cada uma (a Meta rejeita sem isso)`,
+      );
+    }
+  }
   return erros;
 }
 
 // Monta a URL e o corpo exatos que vão para a Graph API — separada pra
 // poder testar o formato do payload sem token real nem emulador.
-export function montarRequisicaoDeModelo({ wabaId, nome, idioma, categoria, corpo }) {
+export function montarRequisicaoDeModelo({ wabaId, nome, idioma, categoria, corpo, exemplo }) {
+  const componenteBody = { type: 'BODY', text: corpo };
+  if (contarVariaveis(corpo) > 0 && Array.isArray(exemplo) && exemplo.length) {
+    componenteBody.example = { body_text: [exemplo] };
+  }
   return {
     url: `https://graph.facebook.com/${VERSAO_GRAPH_API}/${wabaId}/message_templates`,
     corpo: {
       name: normalizarNomeDeModelo(nome),
       language: idioma,
       category: categoria,
-      components: [{ type: 'BODY', text: corpo }],
+      components: [componenteBody],
     },
   };
 }
 
-export async function chamarGraphApiCriarModelo({ wabaId, token, nome, idioma, categoria, corpo }, fetchImpl = fetch) {
-  const { url, corpo: corpoRequisicao } = montarRequisicaoDeModelo({ wabaId, nome, idioma, categoria, corpo });
+export async function chamarGraphApiCriarModelo(
+  { wabaId, token, nome, idioma, categoria, corpo, exemplo },
+  fetchImpl = fetch,
+) {
+  const { url, corpo: corpoRequisicao } = montarRequisicaoDeModelo({ wabaId, nome, idioma, categoria, corpo, exemplo });
 
   const resposta = await fetchImpl(url, {
     method: 'POST',
@@ -106,10 +131,10 @@ async function carregarConexaoCloudApi(db, conexaoId) {
 }
 
 export const criarModeloDeMensagem = onCall(async request => {
-  const { conexaoId, nome, idioma, categoria, corpo } = request.data || {};
+  const { conexaoId, nome, idioma, categoria, corpo, exemplo } = request.data || {};
   if (!conexaoId) throw new HttpsError('invalid-argument', 'conexaoId é obrigatório.');
 
-  const erros = validarModelo({ nome, idioma, categoria, corpo });
+  const erros = validarModelo({ nome, idioma, categoria, corpo, exemplo });
   if (erros.length) throw new HttpsError('invalid-argument', erros.join('; '));
 
   const db = getFirestore();
@@ -127,6 +152,7 @@ export const criarModeloDeMensagem = onCall(async request => {
       idioma,
       categoria,
       corpo,
+      exemplo,
     });
     return { id: respostaMeta.id, status: respostaMeta.status || 'PENDING', nome: normalizarNomeDeModelo(nome) };
   } catch (e) {

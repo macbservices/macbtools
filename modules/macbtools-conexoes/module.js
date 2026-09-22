@@ -220,10 +220,24 @@ export default {
           { nome: 'idioma', rotulo: 'Idioma (ex.: pt_BR)' },
           { nome: 'categoria', rotulo: 'Categoria (MARKETING, UTILITY ou AUTHENTICATION)' },
           { nome: 'corpo', rotulo: 'Corpo (use {{1}}, {{2}}... pra variáveis)' },
+          {
+            nome: 'exemplo',
+            rotulo: 'Exemplo de preenchimento das variáveis, separado por vírgula (ex.: Maria, 12345) — a Meta exige se o corpo usa {{1}}, {{2}}...',
+          },
         ],
         async dados => {
           try {
-            await servicos.servidor('criarModeloDeMensagem', { conexaoId: conexao.id, ...dados });
+            const exemplo = dados.exemplo
+              ? dados.exemplo.split(',').map(v => v.trim()).filter(Boolean)
+              : [];
+            await servicos.servidor('criarModeloDeMensagem', {
+              conexaoId: conexao.id,
+              nome: dados.nome,
+              idioma: dados.idioma,
+              categoria: dados.categoria,
+              corpo: dados.corpo,
+              exemplo,
+            });
             servicos.avisar('sucesso', 'Modelo enviado pra aprovação da Meta.');
             form.reset();
             await carregarModelos();
