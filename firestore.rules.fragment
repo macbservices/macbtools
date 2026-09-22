@@ -68,8 +68,9 @@ function ehDaMesmaEmpresa(empresaId) {
 // Cloud Functions (functions/whatsapp-cloud/, functions/conexoes/).
 function temDono(colecao) {
   return colecao in [
-    'tickets', 'mensagens', 'contatos', 'conexoes', 'filas'
-    /* MODULOS:COLECOES — completar nas fases seguintes (campanhas, tags, ...) */
+    'tickets', 'mensagens', 'contatos', 'conexoes', 'filas', 'opcoes-ura',
+    'tags', 'respostas-rapidas'
+    /* MODULOS:COLECOES — completar nas fases seguintes (campanhas, ...) */
   ];
 }
 
@@ -78,7 +79,10 @@ function temDono(colecao) {
 // restringiu. Mesmo aviso do chassis: esquecer de listar aqui NÃO quebra nada
 // visível, só deixa a coleção aberta.
 function temRegraPropria(colecao) {
-  return colecao in ['usuarios', 'empresas', 'conexoes', 'mensagens'];
+  return colecao in [
+    'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
+    'tags', 'respostas-rapidas'
+  ];
 }
 
 /* ============================================================
@@ -153,6 +157,35 @@ match /dados/app/mensagens/{id} {
   //      que o cliente da MacbTools acha que foi entregue e não foi.
   //   2. Deixar o client escrever `deNos: true` livremente permitiria
   //      forjar histórico de conversa dentro do próprio ticket.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 3 — filas, URA, tags, respostas rápidas: todo mundo da equipe lê
+// (precisa aparecer nas telas de quem atende), escrita sempre por Cloud
+// Function (functions/filas/, functions/tags/, functions/
+// respostas-rapidas/), nunca direto do client. Motivo de manter write:false
+// mesmo sendo dado "não secreto": `removerFila` apaga em cascata as opções
+// de URA dela (Firestore não tem `onDelete: CASCADE`), e `criarOpcaoDeMenu`
+// recusa dois irmãos com o mesmo dígito no mesmo nível — as duas coisas
+// exigem lógica que uma regra do Firestore sozinha não expressa bem.
+match /dados/app/filas/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/opcoes-ura/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/tags/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/respostas-rapidas/{id} {
+  // Resposta rápida é ferramenta pessoal do atendente (ver
+  // gerir-resposta-rapida.js) — mas mesmo assim toda a equipe da empresa lê
+  // (útil ver os atalhos dos colegas), só a escrita é restrita a quem criou
+  // (ou gestor+), e isso também é decidido na Cloud Function, não aqui.
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
   allow write: if false;
 }

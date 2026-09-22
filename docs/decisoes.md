@@ -181,6 +181,13 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
   — evita o Dockerfile precisar copiar arquivo de fora da própria pasta do
   serviço (o `Dockerfile` atual já faz isso, funciona, mas é frágil: builda
   só com o contexto na raiz do repo, documentado no próprio arquivo).
+  **A cadeia já tem 3 elos** (`mensageria.js` → `fluxo-atendimento.js` →
+  `modules/_comum/arvore-ura.js`, Fase 3) e cada `import` novo que qualquer
+  um desses arquivos ganhar no futuro é mais uma linha `COPY` que o
+  Dockerfile precisa lembrar de acrescentar — esquecer não quebra o build,
+  quebra em runtime, na primeira mensagem recebida, com "Cannot find
+  module". É o argumento mais concreto que existe hoje a favor de resolver
+  isso antes da Fase 7, não depois.
 - **O worker observa o Firestore, não escuta requisição por conexão criada**:
   diferente do Express atual (que chama `StartWhatsAppSession` direto na
   rota que cria a conexão), este worker reage a mudanças em

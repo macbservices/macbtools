@@ -10,8 +10,9 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { assinaturaValida } from './assinatura.js';
-import { lerSegredo, segredoAppSecretConexao } from '../_lib/cofre.js';
+import { lerSegredo, segredoAppSecretConexao, segredoTokenConexao } from '../_lib/cofre.js';
 import { processarMensagemDeTextoRecebida } from '../_lib/mensageria.js';
+import { chamarGraphApi } from './enviar-texto.js';
 
 // ===========================================================================
 // PARTE PURA — extrai o que interessa do payload da Meta, sem tocar em
@@ -125,6 +126,19 @@ export const webhookReceber = onRequest(async (req, res) => {
         nomeRemetente: msg.nomeRemetente,
         mensagemId: msg.waMessageId,
         texto: msg.texto,
+        // A URA (functions/filas/fluxo-atendimento.js) pode precisar
+        // responder automaticamente (menu de filas, submenu, "opção
+        // inválida") — este é o "como enviar" que ela não precisa conhecer.
+        enviarTexto: async corpo => {
+          const token = await lerSegredo(segredoTokenConexao(conexaoDoc.id));
+          if (!token) return; // conexão sem token configurado: não trava o recebimento por isso
+          await chamarGraphApi({
+            phoneNumberId: conexao.cloudApiPhoneNumberId,
+            token,
+            para: msg.de,
+            corpo,
+          });
+        },
       });
     }
 

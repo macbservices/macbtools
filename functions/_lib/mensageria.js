@@ -15,6 +15,7 @@
 // divergem.
 
 import { FieldValue } from 'firebase-admin/firestore';
+import { decidirFluxo } from '../filas/fluxo-atendimento.js';
 
 export async function encontrarOuCriarContato(db, empresaId, numero, nome) {
   const colecao = db.collection('dados/app/contatos');
@@ -56,20 +57,23 @@ export async function encontrarOuCriarTicket(db, empresaId, conexaoId, contatoId
 
   if (!busca.empty) {
     const doc = busca.docs[0];
-    return { id: doc.id, ...doc.data() };
+    return { ticket: { id: doc.id, ...doc.data() }, novo: false };
   }
 
   const ref = await colecao.add({
     empresaId,
     contatoId,
     conexaoId,
+    filaId: null,
+    noAtualId: null,
     status: 'pendente',
     mensagensNaoLidas: 0,
     isGrupo: false,
     criadoEm: FieldValue.serverTimestamp(),
     atualizadoEm: FieldValue.serverTimestamp(),
   });
-  return { id: ref.id, empresaId, contatoId, conexaoId, status: 'pendente' };
+  const ticket = { id: ref.id, empresaId, contatoId, conexaoId, filaId: null, noAtualId: null, status: 'pendente' };
+  return { ticket, novo: true };
 }
 
 // `mensagemId`: no canal Cloud API é o id que a própria Meta deu à mensagem
@@ -97,14 +101,83 @@ export async function gravarMensagemRecebida(db, { empresaId, conexaoId, contato
   });
 }
 
+// Conduz o ticket pela URA (seleção de fila + árvore de opcoes-ura da fila
+// escolhida — ver filas/fluxo-atendimento.js, que faz a decisão de verdade;
+// isto aqui só busca o que falta no Firestore e executa a decisão).
+//
+// Regra de quando a mensagem atual É uma escolha de menu, e não é: ticket
+// RECÉM-CRIADO (`novo === true`) nunca é interpretado como resposta — é a
+// primeira mensagem do contato, ninguém mostrou menu nenhum ainda. Ticket
+// existente com `filaId` ainda nulo (ou navegando numa URA não concluída)
+// significa que um menu já foi mandado antes, então a mensagem atual é a
+// resposta a ele. É esse contraste (novo vs. existente-mas-indeciso) que
+// substitui precisar guardar um campo à parte tipo "menuJaEnviado".
+async function conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo, texto, enviarTexto }) {
+  const filasSnap = await db.collection('dados/app/filas').where('empresaId', '==', empresaId).get();
+  const filas = filasSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+  let opcoesDaFilaEscolhida = [];
+  if (ticket.filaId) {
+    const opcoesSnap = await db
+      .collection('dados/app/opcoes-ura')
+      .where('filaId', '==', ticket.filaId)
+      .get();
+    opcoesDaFilaEscolhida = opcoesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
+  const decisao = decidirFluxo({
+    filas,
+    opcoesDaFilaEscolhida,
+    ticket,
+    textoDigitado: ticketNovo ? null : texto,
+  });
+
+  const refTicket = db.doc(`dados/app/tickets/${ticket.id}`);
+
+  switch (decisao.tipo) {
+    case 'enviar_menu_filas':
+    case 'enviar_submenu':
+    case 'opcao_invalida':
+    case 'fim_de_menu':
+      await enviarTexto(decisao.mensagem);
+      if (decisao.tipo === 'enviar_submenu') {
+        await refTicket.update({ noAtualId: decisao.noAtualId ?? null });
+      } else if (decisao.tipo === 'fim_de_menu') {
+        await refTicket.update({ noAtualId: 'concluido' });
+      }
+      break;
+
+    case 'atribuir_fila':
+      await refTicket.update({ filaId: decisao.filaId, noAtualId: null });
+      break;
+
+    case 'nada_a_fazer':
+    default:
+      break;
+  }
+}
+
 // Ponto único de entrada: dado uma mensagem de texto já normalizada (número
-// do remetente, nome, id, corpo), grava contato/ticket/mensagem. Usado tanto
-// pelo webhook da Cloud API quanto pelo worker Baileys.
-export async function processarMensagemDeTextoRecebida(db, { empresaId, conexaoId, de, nomeRemetente, mensagemId, texto }) {
+// do remetente, nome, id, corpo), grava contato/ticket/mensagem e conduz a
+// URA (se a empresa tiver mais de uma fila ou a fila escolhida tiver
+// submenu configurado). Usado tanto pelo webhook da Cloud API quanto pelo
+// worker Baileys.
+//
+// `enviarTexto`: função `async (corpo) => void` que manda uma mensagem de
+// volta pro contato — quem chama decide COMO (Graph API na Cloud API,
+// socket Baileys no worker); esta função não sabe nem precisa saber qual
+// canal trouxe a mensagem. Opcional: sem ela, a mensagem só é registrada,
+// sem acionar a URA (útil pra quem só quer gravar histórico, ex.: testes).
+export async function processarMensagemDeTextoRecebida(db, { empresaId, conexaoId, de, nomeRemetente, mensagemId, texto, enviarTexto }) {
   const contato = await encontrarOuCriarContato(db, empresaId, de, nomeRemetente);
-  const ticket = await encontrarOuCriarTicket(db, empresaId, conexaoId, contato.id);
+  const { ticket, novo } = await encontrarOuCriarTicket(db, empresaId, conexaoId, contato.id);
   await gravarMensagemRecebida(db, { empresaId, conexaoId, contato, ticket, mensagemId, texto });
 
+  if (enviarTexto) {
+    await conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo: novo, texto, enviarTexto });
+  }
+
   // TODO (Fase 5): acionar aqui a resposta automática da IA/base de
-  // conhecimento, igual ao TODO já registrado no service atual.
+  // conhecimento, igual ao TODO já registrado no service atual — só quando
+  // a URA não interceptou a mensagem (`decisao.tipo === 'nada_a_fazer'`).
 }

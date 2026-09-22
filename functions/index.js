@@ -17,5 +17,16 @@ export {
 // Fase 2 — o worker em si (cloud-run/baileys-worker/) não é uma Cloud
 // Function, é um deploy separado (Cloud Run) — ver docs/decisoes.md, item 3.
 
+// Fase 3 — automação: filas + URA, tags, respostas rápidas, agendamentos
+export { criarFila, removerFila } from './filas/gerir-fila.js';
+export { criarOpcaoDeMenu, removerOpcaoDeMenu } from './filas/gerir-opcao-ura.js';
+export { criarTag, removerTag } from './tags/gerir-tag.js';
+export {
+  criarRespostaRapida,
+  removerRespostaRapida,
+} from './respostas-rapidas/gerir-resposta-rapida.js';
+export { criarAgendamento, cancelarAgendamento } from './agendamentos/gerir-agendamento.js';
+export { despacharAgendamentosDevidos } from './agendamentos/despachar-agendamentos.js';
+
 // Fases seguintes (campanhas, IA, financeiro, ...) entram aqui à medida que
 // forem implementadas — ver docs/decisoes.md, "Estado da migração".

@@ -96,7 +96,7 @@ export async function iniciarConexao(conexaoId, conexao) {
     if (type !== 'notify') return;
     for (const msg of messages) {
       // eslint-disable-next-line no-await-in-loop
-      tratarMensagemRecebida(db, conexaoId, conexao, msg).catch(e =>
+      tratarMensagemRecebida(db, conexaoId, conexao, msg, socket).catch(e =>
         console.error('WORKER: falha ao processar mensagem recebida', conexaoId, e?.message),
       );
     }
@@ -164,7 +164,7 @@ async function tratarDesconexao(conexaoId, conexao, refConexao, lastDisconnect) 
   }, 2000);
 }
 
-async function tratarMensagemRecebida(db, conexaoId, conexao, msg) {
+async function tratarMensagemRecebida(db, conexaoId, conexao, msg, socket) {
   if (msg.key.fromMe) return; // eco da própria mensagem enviada, Baileys reenvia via este mesmo evento
   if (!msg.message?.conversation && !msg.message?.extendedTextMessage) return; // só texto por enquanto, mesmo escopo da Fase 1/Cloud API
 
@@ -178,5 +178,11 @@ async function tratarMensagemRecebida(db, conexaoId, conexao, msg) {
     nomeRemetente: msg.pushName,
     mensagemId: msg.key.id,
     texto,
+    // A URA (functions/filas/fluxo-atendimento.js) pode precisar responder
+    // automaticamente — no Baileys isso é mandar pelo socket já conectado,
+    // sem token nem chamada HTTP nenhuma.
+    enviarTexto: async corpo => {
+      await socket.sendMessage(msg.key.remoteJid, { text: corpo });
+    },
   });
 }

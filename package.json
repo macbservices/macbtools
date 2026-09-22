@@ -6,6 +6,7 @@
   "scripts": {
     "test:modulos": "node --test modules/**/*.test.js",
     "test:functions": "cd functions && npm test",
-    "test": "npm run test:modulos && npm run test:functions"
+    "test:worker": "cd cloud-run/baileys-worker && npm test",
+    "test": "npm run test:modulos && npm run test:functions && npm run test:worker"
   }
 }
