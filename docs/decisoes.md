@@ -216,7 +216,9 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
       aceite completo)
 - [x] Fase 2 — Baileys no Cloud Run (worker, sessão em Firestore, tela de
       conexões e QR Code como imagem — ver item 9 acima)
-- [ ] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos)
+- [x] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos —
+      limitação registrada: agendamento só dispara em conexões Cloud API por
+      enquanto, ver item 9)
 - [ ] Fase 4 — Campanhas
 - [ ] Fase 5 — IA atendente
 - [ ] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos, financeiro)

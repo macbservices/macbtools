@@ -5,7 +5,7 @@
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { assertGestorDaEmpresa } from '../_lib/auth.js';
+import { assertGestorDaEmpresa, assertMembroDaEmpresa } from '../_lib/auth.js';
 
 const CORES_HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -46,5 +46,32 @@ export const removerTag = onCall(async request => {
 
   await assertGestorDaEmpresa(request.auth, snap.data().empresaId);
   await snap.ref.delete();
+  return { ok: true };
+});
+
+// Atribui (ou remove, com `tagId: null`) a tag de UM ticket — hoje uma só
+// por ticket, não uma lista (mais simples, e é o suficiente pro Kanban
+// mostrar o card numa coluna só). Ação de dia a dia de triagem, por isso
+// `assertMembroDaEmpresa` — qualquer atendente pode arrastar um card,
+// diferente de criar/remover a tag em si (isso sim é `gestor+`).
+export const atribuirTagAoTicket = onCall(async request => {
+  const { ticketId, tagId } = request.data || {};
+  if (!ticketId) throw new HttpsError('invalid-argument', 'ticketId é obrigatório.');
+
+  const db = getFirestore();
+  const snapTicket = await db.doc(`dados/app/tickets/${ticketId}`).get();
+  if (!snapTicket.exists) throw new HttpsError('not-found', 'Ticket não encontrado.');
+  const ticket = snapTicket.data();
+
+  await assertMembroDaEmpresa(request.auth, ticket.empresaId);
+
+  if (tagId) {
+    const snapTag = await db.doc(`dados/app/tags/${tagId}`).get();
+    if (!snapTag.exists || snapTag.data().empresaId !== ticket.empresaId) {
+      throw new HttpsError('invalid-argument', 'Tag não encontrada nesta empresa.');
+    }
+  }
+
+  await snapTicket.ref.update({ tagId: tagId || null, atualizadoEm: FieldValue.serverTimestamp() });
   return { ok: true };
 });

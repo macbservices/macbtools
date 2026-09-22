@@ -20,7 +20,7 @@ export {
 // Fase 3 — automação: filas + URA, tags, respostas rápidas, agendamentos
 export { criarFila, removerFila } from './filas/gerir-fila.js';
 export { criarOpcaoDeMenu, removerOpcaoDeMenu } from './filas/gerir-opcao-ura.js';
-export { criarTag, removerTag } from './tags/gerir-tag.js';
+export { criarTag, removerTag, atribuirTagAoTicket } from './tags/gerir-tag.js';
 export {
   criarRespostaRapida,
   removerRespostaRapida,
