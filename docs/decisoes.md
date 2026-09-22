@@ -241,6 +241,48 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
   usuário real testando; fica pra quando alguém precisar de fato importar
   um CSV exportado de outro sistema.
 
+## 11. Fase 5 — IA atendente
+
+Reescreve a parte de chat completions de `wbotMessageListener.ts` (hoje só
+funciona no canal Baileys — aqui funciona nos dois, Cloud API e Baileys,
+porque `mensageria.js` é compartilhado pelos dois desde a Fase 1/2). Os 3
+consertos do `INSTALL.md` ("O que foi corrigido"), preservados um a um:
+
+1. **Provedor configurável** — `functions/ia/gerir-prompt.js` tem
+   `presetDoProvedor('groq')` preenchendo URL/modelo automaticamente, exatamente
+   o texto do INSTALL.md ("A URL e o modelo já vêm preenchidos
+   automaticamente"). `custom` fica em branco de propósito, pra apontar pra
+   qualquer endpoint compatível com o formato de chat completions da OpenAI.
+2. **Resiliência** — `responderComIA` (`functions/ia/responder.js`) NUNCA
+   lança: falha de rede, chave errada, resposta vazia — tudo vira
+   `{ tipo: 'transferir_humano' }`, e `mensageria.js` simplesmente não manda
+   nada automático quando recebe isso, deixando o atendimento seguir com um
+   humano. Testado explicitamente (`responder-ia.test.js`,
+   `mensageria-ia.test.js`) pros três jeitos de falhar.
+3. **Sem cache de cliente com config velha** — este código nunca instancia
+   nem guarda um "cliente OpenAI" em memória entre chamadas (`fetch` puro,
+   sem SDK com estado); toda resposta lê a chave do Secret Manager na hora.
+   O bug do INSTALL.md é estruturalmente impossível de acontecer de novo
+   aqui — não sobrou onde ficar desatualizado. `atualizarChaveDoPrompt`
+   também desliga a versão anterior do segredo (`gravarSegredo` em
+   `cofre.js`), então nem a chave velha continua válida depois da troca.
+
+**Limitação herdada, não nova**: transcrição de áudio por Whisper (mencionada
+no INSTALL.md como "só funciona com OpenAI, Groq cai pro atendente humano")
+não entra nesta fase porque mensagem de mídia (áudio, imagem, documento)
+já é TODO desde a Fase 1 — a Cloud API e o worker Baileys só processam texto
+por enquanto. Quando mídia entrar, a mesma regra de resiliência já escrita
+aqui cobre o caso.
+
+**Teste de integração mais valioso desta fase**: tentei mockar
+`cofre.lerSegredo`/`fetch` diretamente com `node:test`'s `mock.method` e
+esbarrei em `TypeError: Cannot redefine property` — exports de módulo ES não
+são regraváveis assim. A solução (injeção de dependência via parâmetro
+opcional, documentada nos próprios arquivos) é o mesmo padrão que
+`chamarGraphApi`/`responderComIA` já usavam pro `fetch`; só ficou mais
+visível aqui porque `mensageria.js` precisou repassar a injeção por mais uma
+camada (`processarMensagemDeTextoRecebida` → `conduzirRespostaDeIA`).
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
@@ -255,7 +297,9 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
       enquanto, ver item 9)
 - [x] Fase 4 — Campanhas (mesma limitação: só dispara em conexões Cloud API;
       importação de contatos é colar texto, sem parser de CSV nem upload)
-- [ ] Fase 5 — IA atendente
+- [x] Fase 5 — IA atendente (os 3 consertos do INSTALL.md preservados — ver
+      item 11; transcrição de áudio por Whisper não entra, mensagens de
+      mídia ainda são TODO desde a Fase 1)
 - [ ] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos, financeiro)
 - [ ] Fase 7 — Endurecimento de segurança (isolado, sem integrar)
 

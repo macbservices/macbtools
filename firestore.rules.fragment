@@ -70,7 +70,7 @@ function temDono(colecao) {
   return colecao in [
     'tickets', 'mensagens', 'contatos', 'conexoes', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
-    'campanhas', 'envios-de-campanha'
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento'
     /* MODULOS:COLECOES — completar nas fases seguintes */
   ];
 }
@@ -91,7 +91,7 @@ function temRegraPropria(colecao) {
   return colecao in [
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
-    'campanhas', 'envios-de-campanha'
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento'
   ];
 }
 
@@ -224,6 +224,18 @@ match /dados/app/envios-de-campanha/{id} {
   // Leitura para acompanhar o progresso de uma campanha (quantos enviados,
   // quantos falharam) — é o que a Fase 4 chamaria de "relatório da
   // campanha" (`CampaignReport` no app atual).
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 5 — IA atendente. `chavePista` (só os 4 últimos caracteres, ver
+// functions/_lib/cofre.js) é o único resquício da chave de API que aparece
+// aqui — a chave inteira nunca sai do Secret Manager.
+match /dados/app/prompts/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/base-de-conhecimento/{id} {
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
   allow write: if false;
 }

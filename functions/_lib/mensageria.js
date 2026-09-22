@@ -16,6 +16,9 @@
 
 import { FieldValue } from 'firebase-admin/firestore';
 import { decidirFluxo } from '../filas/fluxo-atendimento.js';
+import { buscarNaBaseDeConhecimento, montarContextoDaBase } from '../ia/base-de-conhecimento.js';
+import { responderComIA } from '../ia/responder.js';
+import { lerSegredo, segredoChaveIA } from './cofre.js';
 
 export async function encontrarOuCriarContato(db, empresaId, numero, nome) {
   const colecao = db.collection('dados/app/contatos');
@@ -155,6 +158,93 @@ async function conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo, texto, 
     default:
       break;
   }
+
+  return decisao;
+}
+
+// Resposta automática da IA (Fase 5) — só entra em ação quando a URA NÃO
+// interceptou a mensagem (`decisao.tipo === 'nada_a_fazer'`, ver
+// conduzirFluxoDeFilas acima): não faz sentido a IA responder um dígito de
+// menu, e não faz sentido as duas coisas responderem a mesma mensagem.
+//
+// Preserva os 3 consertos do INSTALL.md — ver o cabeçalho de
+// functions/ia/responder.js para o detalhe de cada um.
+//
+// `lerSegredoImpl`/`responderComIAImpl` são injetados (em vez de chamados
+// direto) só pra dar pra testar sem Secret Manager/rede — `node:test` não
+// consegue sobrescrever um export de módulo ES (`Cannot redefine property`,
+// tentado e descartado nesta mesma sessão). Mesma técnica já usada em
+// `chamarGraphApi`/`responderComIA` com o `fetchImpl`.
+async function conduzirRespostaDeIA(
+  db,
+  { empresaId, ticket, texto, enviarTexto },
+  lerSegredoImpl = lerSegredo,
+  responderComIAImpl = responderComIA,
+) {
+  if (!ticket.filaId) return; // sem fila, sem prompt vinculado — nada a fazer
+
+  const filaSnap = await db.doc(`dados/app/filas/${ticket.filaId}`).get();
+  const promptId = filaSnap.exists ? filaSnap.data().promptId : null;
+  if (!promptId) return; // fila sem IA configurada — segue pro atendimento humano normal
+
+  const promptSnap = await db.doc(`dados/app/prompts/${promptId}`).get();
+  if (!promptSnap.exists) return;
+  const prompt = promptSnap.data();
+
+  const apiKey = await lerSegredoImpl(segredoChaveIA(promptId));
+  if (!apiKey) return; // prompt criado mas sem chave colada ainda
+
+  const [itensSnap, historicoSnap] = await Promise.all([
+    db.collection('dados/app/base-de-conhecimento').where('promptId', '==', promptId).get(),
+    db
+      .collection('dados/app/mensagens')
+      .where('ticketId', '==', ticket.id)
+      .orderBy('criadaEm', 'desc')
+      .limit(10)
+      .get(),
+  ]);
+
+  const itensRelevantes = buscarNaBaseDeConhecimento(
+    itensSnap.docs.map(d => d.data()),
+    texto,
+  );
+  const contexto = montarContextoDaBase(itensRelevantes);
+  const promptSistema = contexto ? `${prompt.promptSistema}\n\n${contexto}` : prompt.promptSistema;
+
+  const historico = historicoSnap.docs
+    .map(d => d.data())
+    .reverse() // veio mais-recente-primeiro da query; a conversa precisa estar em ordem cronológica
+    .slice(0, -1); // a última é a própria mensagem atual (já gravada antes desta função ser chamada) — não duplicar como "pergunta" e "histórico" ao mesmo tempo
+
+  const resultado = await responderComIAImpl({
+    apiUrl: prompt.apiUrl,
+    aiModel: prompt.aiModel,
+    apiKey,
+    promptSistema,
+    historico,
+    pergunta: texto,
+    maxTokens: prompt.maxTokens,
+    temperature: prompt.temperature,
+  });
+
+  if (resultado.tipo !== 'resposta') return; // conserto #2: falhou, fica pro atendente humano, sem travar nada
+
+  await enviarTexto(resultado.texto);
+  await db.collection('dados/app/mensagens').add({
+    empresaId,
+    ticketId: ticket.id,
+    conexaoId: ticket.conexaoId,
+    corpo: resultado.texto,
+    deNos: true,
+    deIA: true, // marca visualmente na tela que quem respondeu foi a IA, não um humano
+    lida: true,
+    tipoMidia: 'chat',
+    criadaEm: FieldValue.serverTimestamp(),
+  });
+  await db.doc(`dados/app/tickets/${ticket.id}`).update({
+    ultimaMensagem: resultado.texto,
+    atualizadoEm: FieldValue.serverTimestamp(),
+  });
 }
 
 // Ponto único de entrada: dado uma mensagem de texto já normalizada (número
@@ -168,16 +258,29 @@ async function conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo, texto, 
 // socket Baileys no worker); esta função não sabe nem precisa saber qual
 // canal trouxe a mensagem. Opcional: sem ela, a mensagem só é registrada,
 // sem acionar a URA (útil pra quem só quer gravar histórico, ex.: testes).
-export async function processarMensagemDeTextoRecebida(db, { empresaId, conexaoId, de, nomeRemetente, mensagemId, texto, enviarTexto }) {
+// `_teste`: só usado pelos testes (functions/test/mensageria-ia.test.js),
+// pra injetar `lerSegredoImpl`/`responderComIAImpl` falsos sem precisar de
+// Secret Manager/rede — ver a nota em `conduzirRespostaDeIA` sobre por que a
+// injeção existe em vez de sobrescrever o export de cofre.js/responder.js
+// direto.
+export async function processarMensagemDeTextoRecebida(
+  db,
+  { empresaId, conexaoId, de, nomeRemetente, mensagemId, texto, enviarTexto },
+  _teste = {},
+) {
   const contato = await encontrarOuCriarContato(db, empresaId, de, nomeRemetente);
   const { ticket, novo } = await encontrarOuCriarTicket(db, empresaId, conexaoId, contato.id);
   await gravarMensagemRecebida(db, { empresaId, conexaoId, contato, ticket, mensagemId, texto });
 
   if (enviarTexto) {
-    await conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo: novo, texto, enviarTexto });
+    const decisao = await conduzirFluxoDeFilas(db, { empresaId, ticket, ticketNovo: novo, texto, enviarTexto });
+    if (decisao.tipo === 'nada_a_fazer') {
+      await conduzirRespostaDeIA(
+        db,
+        { empresaId, ticket, texto, enviarTexto },
+        _teste.lerSegredoImpl,
+        _teste.responderComIAImpl,
+      );
+    }
   }
-
-  // TODO (Fase 5): acionar aqui a resposta automática da IA/base de
-  // conhecimento, igual ao TODO já registrado no service atual — só quando
-  // a URA não interceptou a mensagem (`decisao.tipo === 'nada_a_fazer'`).
 }

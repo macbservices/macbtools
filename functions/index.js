@@ -37,5 +37,12 @@ export {
 export { criarCampanha, cancelarCampanha } from './campanhas/gerir-campanha.js';
 export { despacharCampanhas } from './campanhas/despachar-campanhas.js';
 
-// Fases seguintes (IA, financeiro, ...) entram aqui à medida que forem
+// Fase 5 — IA atendente + base de conhecimento
+export { criarPrompt, atualizarChaveDoPrompt, removerPrompt } from './ia/gerir-prompt.js';
+export {
+  criarItemDeConhecimento,
+  removerItemDeConhecimento,
+} from './ia/gerir-item-conhecimento.js';
+
+// Fases seguintes (financeiro, ...) entram aqui à medida que forem
 // implementadas — ver docs/decisoes.md, "Estado da migração".
