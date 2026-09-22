@@ -214,6 +214,15 @@ match /dados/app/conexoes/{id} {
 // client (não deveria), isso é uma decisão nova, registrada, não um bloco
 // esquecido de adicionar.
 
+// ⚠️ SEM BLOCO também para `dados/app/auditoria/{id}` (functions/_lib/
+// auditoria.js) nem para `config/_bootstrap` (functions/equipe/
+// bootstrap-admin.js) — mesmo raciocínio de `conexoes/segredo` acima:
+// padrão-negado do Firestore, ninguém no client lê nem escreve nenhum dos
+// dois, só Admin SDK. `auditoria` fica sem tela própria por enquanto (o
+// registro em si já vale como rastro pra investigar depois, mesmo sem UI);
+// se um dia ganhar tela de consulta, o acesso correto é `ehAdmin()` — nunca
+// mais aberto que isso, é o histórico de quem mudou o quê.
+
 // Mesmo motivo de caminho que `conexoes` acima: `dados/app/mensagens/{id}`.
 match /dados/app/mensagens/{id} {
   // Leitura: quem é da empresa dona do ticket. Escrita SEMPRE por Cloud

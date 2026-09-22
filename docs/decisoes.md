@@ -365,6 +365,57 @@ futuro libera, ausente não bloqueia ninguém, admin nunca é bloqueado),
 usuário inativo/nunca-convidado, chat por participante (não por empresa), e
 a sessão Baileys inacessível a qualquer client.
 
+## 14. Fase 7 (continuação) — gestão de equipe (lacuna fundamental achada e fechada) + auditoria
+
+Escrevendo os testes de regra acima, ficou óbvio um buraco maior: NADA neste
+projeto criava um `usuarios/{uid}`. As regras sempre exigiram (com razão)
+que só Cloud Function escrevesse ali — mas nenhuma Cloud Function de
+gestão de equipe tinha sido construída em nenhuma fase anterior. Sem isso,
+não existe caminho legítimo pra ligar o sistema: nem o primeiro admin, nem
+promover/rebaixar ninguém depois. Fechado nesta fase, não em uma futura,
+porque sem isso as 28 regras testadas não têm como ser exercitadas por um
+usuário de verdade — só pelos testes que escrevem o cadastro direto,
+ignorando as regras.
+
+Reescrita fiel do padrão `functions/equipe/` do próprio crm-base-premium
+(`bootstrap-admin.js`, `criar-usuario.js`, `gerir-usuario.js`), adaptado de
+"lista de projetos" pra `empresaId` único:
+
+- **`bootstrapAdmin`**: primeiro login vira admin, com a mesma janela de
+  exposição conhecida e aceita do chassis (entre o deploy e o primeiro
+  login, qualquer conta Google que chamar a function vira admin) —
+  mitigação é operacional (logar assim que o deploy terminar), não técnica.
+  Sentinela `config/_bootstrap` numa transação atômica garante um único
+  primeiro admin, sem corrida entre logins simultâneos.
+- **`criarUsuario`**: admin convida; adota conta de login que já existia
+  (alguém que tentou entrar antes de ser cadastrado) em vez de duplicar;
+  desfaz a conta de auth recém-criada se gravar o cadastro falhar no meio
+  — mas NUNCA desfaz uma conta adotada (ela já existia antes, apagá-la
+  tiraria acesso que a pessoa já tinha ao Google).
+- **`atualizarUsuario`/`removerUsuario`**: a trava mais importante do
+  arquivo inteiro — `adminsAtivosApos`/`motivoDoBloqueio` garantem que
+  NUNCA sobra zero admin ativo (rebaixar, desativar ou remover o único
+  admin é recusado; gestor não conta como substituto, porque gestor não
+  alcança Financeiro/Equipe). Ninguém altera a própria conta — nem admin.
+  `sincronizarClaimSemDerrubar` mantém o carimbo do token em dia; ficar
+  desatualizado quebra silenciosamente o Storage/regras que dependem dele
+  (o chassis já documentou esse incidente exato no próprio histórico).
+- **11 testes cobrindo os dois arquivos**, incluindo os casos que o chassis
+  descobriu do jeito caro (rollback só de conta NÃO adotada, `u.uid` vs
+  `u.id` na sincronização de claim).
+
+**Auditoria** (`functions/_lib/auditoria.js`, mesmo padrão do chassis):
+trilha write-only-por-Admin-SDK em quatro ações sensíveis já existentes —
+trocar credenciais Cloud API, trocar chave de IA, marcar fatura como paga,
+mudar papel/ativar/desativar/remover alguém da equipe. Regra: `detalhes`
+nunca carrega segredo (token, chave), só metadado — é registro de
+auditoria, não mais um lugar pra vazar credencial se um dia vazar.
+`dados/app/auditoria` e `config/_bootstrap` sem bloco de regra nenhum
+(padrão-negado do Firestore, mesmo raciocínio da sessão Baileys).
+
+`modules/macbtools-equipe/module.js`: tela que faltava pra usar tudo isto
+— convidar, trocar papel, ativar/desativar, remover.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,

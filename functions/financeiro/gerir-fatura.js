@@ -26,6 +26,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { assertAdmin } from '../_lib/auth.js';
+import { registrarAuditoria } from '../_lib/auditoria.js';
 
 export const criarFaturaManual = onCall(async request => {
   const { empresaId, descricao, valorCentavos, vencimento } = request.data || {};
@@ -55,7 +56,7 @@ export const marcarFaturaComoPaga = onCall(async request => {
   if (!faturaId || !proximoVencimento) {
     throw new HttpsError('invalid-argument', 'faturaId e proximoVencimento são obrigatórios.');
   }
-  await assertAdmin(request.auth);
+  const usuario = await assertAdmin(request.auth);
 
   const db = getFirestore();
   const refFatura = db.doc(`dados/app/faturas/${faturaId}`);
@@ -66,6 +67,18 @@ export const marcarFaturaComoPaga = onCall(async request => {
   await refFatura.update({ status: 'paga', pagaEm: FieldValue.serverTimestamp() });
   await db.doc(`empresas/${fatura.empresaId}`).update({
     dueDate: Timestamp.fromMillis(Number(proximoVencimento)),
+  });
+
+  // Ação financeira mais sensível deste módulo: é ela que decide se uma
+  // empresa continua com acesso ou não. Auditoria aqui é o que permite
+  // responder "quem liberou o acesso desta empresa, e quando" mais tarde.
+  await registrarAuditoria({
+    empresaId: fatura.empresaId,
+    uid: usuario.uid,
+    acao: 'marcar_fatura_paga',
+    alvoTipo: 'fatura',
+    alvoId: faturaId,
+    detalhes: { valorCentavos: fatura.valorCentavos, proximoVencimento },
   });
 
   return { ok: true };

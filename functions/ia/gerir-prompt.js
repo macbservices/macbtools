@@ -6,6 +6,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { assertGestorDaEmpresa } from '../_lib/auth.js';
 import { gravarSegredo, segredoChaveIA, pistaDaChave } from '../_lib/cofre.js';
+import { registrarAuditoria } from '../_lib/auditoria.js';
 
 // Preenche URL/modelo automaticamente pro provedor escolhido — mesma
 // experiência descrita no INSTALL.md ("A URL e o modelo já vêm preenchidos
@@ -67,7 +68,7 @@ export const atualizarChaveDoPrompt = onCall(async request => {
   const db = getFirestore();
   const snap = await db.doc(`dados/app/prompts/${promptId}`).get();
   if (!snap.exists) throw new HttpsError('not-found', 'Prompt não encontrado.');
-  await assertGestorDaEmpresa(request.auth, snap.data().empresaId);
+  const usuario = await assertGestorDaEmpresa(request.auth, snap.data().empresaId);
 
   // Grava uma versão nova e desliga a anterior (ver cofre.js) — é o que
   // resolve o conserto #3 do INSTALL.md pela raiz: não existe cliente
@@ -75,6 +76,16 @@ export const atualizarChaveDoPrompt = onCall(async request => {
   // mais no cofre depois desta troca.
   await gravarSegredo(segredoChaveIA(promptId), apiKey);
   await snap.ref.update({ chavePista: pistaDaChave(apiKey), atualizadoEm: FieldValue.serverTimestamp() });
+
+  await registrarAuditoria({
+    empresaId: snap.data().empresaId,
+    uid: usuario.uid,
+    acao: 'trocar_chave_ia',
+    alvoTipo: 'prompt',
+    alvoId: promptId,
+    detalhes: {}, // nunca o valor da chave
+  });
+
   return { ok: true };
 });
 

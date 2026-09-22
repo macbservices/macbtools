@@ -12,6 +12,7 @@ import {
   segredoAppSecretConexao,
   pistaDaChave,
 } from '../_lib/cofre.js';
+import { registrarAuditoria } from '../_lib/auditoria.js';
 
 // Pura: valida os campos obrigatórios de uma conexão Cloud API. Separada do
 // `onCall` para não precisar do emulador só para testar a validação.
@@ -92,7 +93,7 @@ export const atualizarCredenciaisCloudApi = onCall(async request => {
   if (!snap.exists) throw new HttpsError('not-found', 'Conexão não encontrada.');
   const conexao = snap.data();
 
-  await assertGestorDaEmpresa(request.auth, conexao.empresaId);
+  const usuario = await assertGestorDaEmpresa(request.auth, conexao.empresaId);
 
   if (cloudApiToken) {
     await gravarSegredo(segredoTokenConexao(conexaoId), cloudApiToken);
@@ -104,6 +105,17 @@ export const atualizarCredenciaisCloudApi = onCall(async request => {
   await snap.ref.update({
     ...(cloudApiToken ? { tokenPista: pistaDaChave(cloudApiToken) } : {}),
     atualizadaEm: FieldValue.serverTimestamp(),
+  });
+
+  // Auditoria: QUAL credencial mudou, nunca o VALOR — token/segredo nunca
+  // entra em `detalhes` (ver functions/_lib/auditoria.js).
+  await registrarAuditoria({
+    empresaId: conexao.empresaId,
+    uid: usuario.uid,
+    acao: 'trocar_credenciais_cloudapi',
+    alvoTipo: 'conexao',
+    alvoId: conexaoId,
+    detalhes: { trocouToken: !!cloudApiToken, trocouAppSecret: !!cloudApiAppSecret },
   });
 
   return { ok: true };

@@ -5,6 +5,16 @@
 // antes de qualquer função se registrar.
 import './_lib/opcoes.js';
 
+// Fase 7 — gestão de equipe (achado como lacuna fundamental durante o
+// endurecimento de segurança: sem isto não existe caminho legítimo pra
+// criar o primeiro admin nem gerenciar quem está na equipe — ver
+// docs/decisoes.md). Vem primeiro na lista por ser pré-requisito de tudo
+// mais, não porque foi a primeira fase construída.
+export { bootstrapAdmin } from './equipe/bootstrap-admin.js';
+export { criarUsuario } from './equipe/criar-usuario.js';
+export { atualizarUsuario, removerUsuario } from './equipe/gerir-usuario.js';
+export { listarUsuarios } from './equipe/listar-usuarios.js';
+
 // Fase 1 — núcleo de atendimento + disparo real via Meta Cloud API
 export { enviarTextoCloudApi } from './whatsapp-cloud/enviar-texto.js';
 export { webhookVerificar, webhookReceber } from './whatsapp-cloud/webhook.js';
