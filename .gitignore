@@ -27,6 +27,9 @@ test/rules/firestore.rules.gerado
 firebase-debug.log
 firestore-debug.log
 
+# Config do emulador de preview local descartável (Fase 7+, não é deploy)
+firebase.preview.json
+
 # Sistema
 .DS_Store
 Thumbs.db

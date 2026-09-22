@@ -2,6 +2,8 @@
 // React: `frontend/src/pages/Schedules`. O envio de verdade roda sozinho no
 // servidor (functions/agendamentos/despachar-agendamentos.js, Cloud
 // Scheduler a cada minuto) — esta tela só cria/cancela e mostra o status.
+
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
 //
 // Limitação atual, herdada da Function (ver docs/decisoes.md, item 9): só
 // funciona pra conexões tipo "API Oficial". Agendamento numa conexão
@@ -101,7 +103,7 @@ export default {
           const enviarEmMs = new Date(dados.enviarEm).getTime();
           try {
             await servicos.servidor('criarAgendamento', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               conexaoId: dados.conexaoId,
               contatoId: dados.contatoId,
               corpo: dados.corpo,

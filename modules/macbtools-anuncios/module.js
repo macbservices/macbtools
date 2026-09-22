@@ -1,6 +1,8 @@
 // ANÚNCIOS: mural interno, criado por admin, visto por toda a equipe.
 // Equivalente React: `frontend/src/pages/Annoucements`.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 // Exportada (não default) para ser testável sem DOM/jsdom.
 export function ordemDePrioridade(p) {
   return { alta: 3, media: 2, baixa: 1 }[p] || 0;
@@ -74,7 +76,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarAnuncio', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarAnuncio', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar o anúncio.');

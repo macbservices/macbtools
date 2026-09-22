@@ -4,6 +4,8 @@
 // `KnowledgeBase`, juntas aqui em abas — mesmo padrão de
 // `modules/macbtools-campanhas/`.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-ia',
   nome: 'IA atendente',
@@ -102,7 +104,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarPrompt', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarPrompt', { empresaId, ...dados });
             modal.fechar();
             servicos.avisar('sucesso', 'Prompt criado.');
           } catch (err) {
@@ -197,7 +200,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarItemDeConhecimento', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarItemDeConhecimento', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui adicionar.');

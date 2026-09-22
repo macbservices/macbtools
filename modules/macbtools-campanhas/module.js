@@ -9,6 +9,8 @@
 // parser de CSV de verdade, com aspas/escapes, é biblioteca ou muita linha
 // de código pra uma tela que ainda não tem usuário real testando).
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 function parsearLinhas(texto) {
   return texto
     .split('\n')
@@ -124,7 +126,7 @@ export default {
         async dados => {
           try {
             await servicos.servidor('criarCampanha', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               conexaoId: dados.conexaoId,
               listaId: dados.listaId,
               nome: dados.nome,
@@ -188,7 +190,8 @@ export default {
         [{ nome: 'nome', rotulo: 'Nome da lista' }],
         async dados => {
           try {
-            await servicos.servidor('criarListaDeContatos', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarListaDeContatos', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a lista.');

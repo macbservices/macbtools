@@ -1,6 +1,8 @@
 // RESPOSTAS RÁPIDAS: atalhos de texto pessoais do atendente. Equivalente
 // React: `frontend/src/pages/QuickMessages`.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-respostas-rapidas',
   nome: 'Respostas rápidas',
@@ -72,7 +74,7 @@ export default {
         async dados => {
           try {
             await servicos.servidor('criarRespostaRapida', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               ...dados,
             });
             modal.fechar();

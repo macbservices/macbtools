@@ -15,6 +15,11 @@ export { criarUsuario } from './equipe/criar-usuario.js';
 export { atualizarUsuario, removerUsuario } from './equipe/gerir-usuario.js';
 export { listarUsuarios } from './equipe/listar-usuarios.js';
 
+// Fase 8 — gestão de empresa-cliente (achado testando o preview local: sem
+// isto, admin não tinha como criar a primeira empresa pra trabalhar — ver
+// docs/decisoes.md e o comentário no topo de equipe/gerir-empresa.js).
+export { criarEmpresa, listarEmpresas } from './equipe/gerir-empresa.js';
+
 // Fase 1 — núcleo de atendimento + disparo real via Meta Cloud API
 export { enviarTextoCloudApi } from './whatsapp-cloud/enviar-texto.js';
 export { webhookVerificar, webhookReceber } from './whatsapp-cloud/webhook.js';

@@ -4,6 +4,8 @@
 // registra o resultado (ver docs/decisoes.md sobre `storage.rules`
 // pendente).
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-arquivos',
   nome: 'Arquivos',
@@ -60,7 +62,8 @@ export default {
         [{ nome: 'nome', rotulo: 'Nome da lista' }],
         async dados => {
           try {
-            await servicos.servidor('criarListaDeArquivos', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarListaDeArquivos', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a lista.');
@@ -78,7 +81,7 @@ export default {
         const arquivo = input.files?.[0];
         if (!arquivo) return;
         try {
-          const caminho = `arquivos/${servicos.usuario.empresaId}/${l.id}/${Date.now()}-${arquivo.name}`;
+          const caminho = `arquivos/${l.empresaId}/${l.id}/${Date.now()}-${arquivo.name}`;
           const urlArquivo = await servicos.storage.enviar(caminho, arquivo);
           await servicos.servidor('adicionarItemNaListaDeArquivos', {
             listaId: l.id,

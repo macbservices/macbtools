@@ -2,6 +2,8 @@
 // `frontend/src/pages/Tags`. Também são as colunas do Kanban
 // (`modules/macbtools-kanban/`).
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-tags',
   nome: 'Tags',
@@ -72,7 +74,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarTag', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarTag', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a tag.');

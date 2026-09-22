@@ -9,6 +9,8 @@
 // esta tela observa `conexoes` com `servicos.db.observar` em vez de só ler
 // uma vez.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 // Exportada (não default) para ser testável sem DOM/jsdom.
 export function rotuloDoStatus(status) {
   const rotulos = {
@@ -137,7 +139,7 @@ export default {
         async dados => {
           try {
             await servicos.servidor('criarConexaoBaileys', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               nome: dados.nome,
             });
             modal.fechar();
@@ -164,7 +166,7 @@ export default {
         async dados => {
           try {
             await servicos.servidor('criarConexaoCloudApi', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               ...dados,
             });
             modal.fechar();

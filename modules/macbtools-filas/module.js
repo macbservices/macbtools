@@ -5,6 +5,7 @@
 // nada sozinha.
 
 import { montarArvore } from '../_comum/arvore-ura.js';
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
 
 export default {
   id: 'macbtools-filas',
@@ -85,7 +86,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarFila', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarFila', { empresaId, ...dados });
             modal.fechar();
             servicos.avisar('sucesso', 'Fila criada.');
           } catch (err) {
@@ -175,7 +177,7 @@ export default {
           async dados => {
             try {
               await servicos.servidor('criarOpcaoDeMenu', {
-                empresaId: servicos.usuario.empresaId,
+                empresaId: filaRef.empresaId,
                 filaId: filaRef.id,
                 parentId,
                 ...dados,

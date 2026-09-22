@@ -1,6 +1,8 @@
 // CHAT INTERNO: conversa entre membros da equipe (não é WhatsApp).
 // Equivalente React: `frontend/src/pages/Chat`.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-chat-interno',
   nome: 'Chat interno',
@@ -130,7 +132,7 @@ export default {
           try {
             const participantes = dados.participantes.split(',').map(s => s.trim()).filter(Boolean);
             await servicos.servidor('criarChat', {
-              empresaId: servicos.usuario.empresaId,
+              empresaId: await empresaIdAtiva(servicos),
               titulo: dados.titulo,
               participantes,
             });

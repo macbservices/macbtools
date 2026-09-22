@@ -1,6 +1,8 @@
 // CENTRAL DE AJUDA: vídeos/links tutoriais, criados por admin. Equivalente
 // React: `frontend/src/pages/Helps`.
 
+import { empresaIdAtiva } from '../_comum/empresa-ativa.js';
+
 export default {
   id: 'macbtools-ajuda',
   nome: 'Ajuda',
@@ -72,7 +74,8 @@ export default {
         ],
         async dados => {
           try {
-            await servicos.servidor('criarItemDeAjuda', { empresaId: servicos.usuario.empresaId, ...dados });
+            const empresaId = await empresaIdAtiva(servicos);
+            await servicos.servidor('criarItemDeAjuda', { empresaId, ...dados });
             modal.fechar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar.');
