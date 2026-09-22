@@ -22,6 +22,7 @@ export { criarEmpresa, listarEmpresas } from './equipe/gerir-empresa.js';
 
 // Fase 1 — núcleo de atendimento + disparo real via Meta Cloud API
 export { enviarTextoCloudApi } from './whatsapp-cloud/enviar-texto.js';
+export { criarModeloDeMensagem, listarModelosDeMensagem } from './whatsapp-cloud/gerir-modelo.js';
 export { webhookVerificar, webhookReceber } from './whatsapp-cloud/webhook.js';
 export {
   criarConexaoCloudApi,

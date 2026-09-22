@@ -21,6 +21,14 @@ export function rotuloDoStatus(status) {
   return rotulos[status] || 'Status desconhecido';
 }
 
+// Status de um MODELO de mensagem (diferente do status da conexão acima) —
+// quem decide é a Meta, não este código (ver functions/whatsapp-cloud/
+// gerir-modelo.js).
+export function rotuloDoStatusDeModelo(status) {
+  const rotulos = { APPROVED: 'Aprovado', PENDING: 'Em análise pela Meta', REJECTED: 'Rejeitado' };
+  return rotulos[status] || status || 'Desconhecido';
+}
+
 export default {
   id: 'macbtools-conexoes',
   nome: 'Conexões',
@@ -106,6 +114,12 @@ export default {
         cartao.appendChild(pista);
       }
 
+      if (conexao.tipo === 'cloudapi') {
+        cartao.appendChild(
+          servicos.ui.botao('Modelos de mensagem', () => abrirModalModelos(conexao), 'secundario'),
+        );
+      }
+
       return cartao;
     }
 
@@ -178,6 +192,92 @@ export default {
         'Criar conexão',
       );
       const modal = servicos.ui.modal('Nova conexão — API Oficial (Meta Cloud API)', form);
+    }
+
+    async function abrirModalModelos(conexao) {
+      const conteudo = document.createElement('div');
+
+      const explica = document.createElement('p');
+      explica.className = 'gami-explica';
+      explica.textContent =
+        'Modelos são obrigatórios pra iniciar conversa fora da janela de 24h (ex.: campanha). ' +
+        'Ao criar, o modelo é enviado de verdade pra aprovação da Meta — a revisão pode levar minutos ou horas.';
+      conteudo.appendChild(explica);
+
+      const listaModelos = document.createElement('div');
+      conteudo.appendChild(listaModelos);
+
+      const separador = document.createElement('hr');
+      conteudo.appendChild(separador);
+
+      const tituloNovo = document.createElement('h4');
+      tituloNovo.textContent = 'Novo modelo';
+      conteudo.appendChild(tituloNovo);
+
+      const form = servicos.ui.form(
+        [
+          { nome: 'nome', rotulo: 'Nome (ex.: confirmacao_pedido)' },
+          { nome: 'idioma', rotulo: 'Idioma (ex.: pt_BR)' },
+          { nome: 'categoria', rotulo: 'Categoria (MARKETING, UTILITY ou AUTHENTICATION)' },
+          { nome: 'corpo', rotulo: 'Corpo (use {{1}}, {{2}}... pra variáveis)' },
+        ],
+        async dados => {
+          try {
+            await servicos.servidor('criarModeloDeMensagem', { conexaoId: conexao.id, ...dados });
+            servicos.avisar('sucesso', 'Modelo enviado pra aprovação da Meta.');
+            form.reset();
+            await carregarModelos();
+          } catch (err) {
+            servicos.avisar('erro', err?.message || 'Não consegui enviar o modelo pra Meta.');
+          }
+        },
+        'Enviar pra aprovação da Meta',
+      );
+      conteudo.appendChild(form);
+
+      servicos.ui.modal(`Modelos de mensagem — ${conexao.nome}`, conteudo);
+
+      async function carregarModelos() {
+        servicos.ui.limpar(listaModelos);
+        const carregando = document.createElement('p');
+        carregando.className = 'gami-explica';
+        carregando.textContent = 'Consultando modelos na Meta…';
+        listaModelos.appendChild(carregando);
+
+        try {
+          const { modelos } = await servicos.servidor('listarModelosDeMensagem', { conexaoId: conexao.id });
+          servicos.ui.limpar(listaModelos);
+          if (!modelos.length) {
+            const vazio = document.createElement('p');
+            vazio.className = 'gami-explica';
+            vazio.textContent = 'Nenhum modelo cadastrado ainda nesta conexão.';
+            listaModelos.appendChild(vazio);
+            return;
+          }
+          for (const modelo of modelos) {
+            const linha = document.createElement('div');
+            linha.className = 'card';
+            const nome = document.createElement('strong');
+            nome.textContent = modelo.name;
+            const status = document.createElement('span');
+            status.className = 'badge badge--secundario';
+            status.textContent = rotuloDoStatusDeModelo(modelo.status);
+            linha.append(nome, ' — ', status);
+            if (modelo.status === 'REJECTED' && modelo.rejected_reason) {
+              const motivo = document.createElement('p');
+              motivo.className = 'gami-explica';
+              motivo.textContent = `Motivo: ${modelo.rejected_reason}`;
+              linha.appendChild(motivo);
+            }
+            listaModelos.appendChild(linha);
+          }
+        } catch (err) {
+          servicos.ui.limpar(listaModelos);
+          servicos.avisar('erro', err?.message || 'Não consegui consultar os modelos na Meta.');
+        }
+      }
+
+      await carregarModelos();
     }
 
     return () => pararDeObservar();
