@@ -317,6 +317,54 @@ camada (`processarMensagemDeTextoRecebida` → `conduzirRespostaDeIA`).
   pro meio de `gerir-fatura.js` (devia ser `//`) — pego pelo
   `node --check` antes de qualquer teste rodar, não em produção.
 
+## 13. Fase 7 (em andamento) — suíte de regras contra o emulador real, achou um bug de segurança de verdade
+
+`npm run test:regras` (`scripts/montar-firestore-rules.mjs` monta um
+`firestore.rules` de verdade a partir do fragmento; `test/rules/
+firestore.rules.test.js` roda contra o **emulador real** do Firestore via
+`firebase emulators:exec`, não um dublê) — é a validação mais rigorosa
+possível sem uma instância real do crm-base-premium.
+
+**Achado na primeira rodada, não hipotético**: `ehDaMesmaEmpresa(empresaId)`
+— usada em ~15 blocos de regra diferentes, é a função de isolamento entre
+empresas mais usada do arquivo inteiro — só comparava `papel`/`empresaId`,
+sem nunca checar `ehDaEquipe()`. Consequência real: um usuário com
+`ativo: false` (afastado da equipe) ou de uma empresa com `dueDate`
+**vencido** continuava lendo tickets/contatos/mensagens normalmente, porque
+nenhuma das regras que usam essa função verificava isso — cada uma só
+perguntava "é da mesma empresa?", nunca "essa pessoa pode estar aqui,
+hoje?". Dois testes pegaram isso de cara: `usuário com ativo:false é
+barrado de tudo` e `gestor de empresa com dueDate VENCIDO fica bloqueado de
+tudo` — os dois esperavam falha e a operação tinha sucesso.
+
+**Corrigido** trocando a função por `ehDaEquipe() && (papel == 'admin' ||
+minhaEmpresa() == empresaId)` — reaproveitando a checagem que já existia em
+vez de duplicá-la. Depois da correção, os mesmos dois testes passam, e
+nenhum dos outros 26 quebrou.
+
+**Por que isto não apareceria testando só a tela**: a barra lateral e a
+tela de login já escondem as opções de quem foi desativado — o bug só é
+visível testando a regra do banco DIRETO, do jeito que alguém abrindo o
+console do navegador testaria. É exatamente o motivo de `CLAUDE.md` do
+chassis chamar a regra do banco de "a única trava real".
+
+**Dois falsos-positivos do próprio teste, corrigidos (não eram bug de
+regra)**: o teste original tentava confirmar que ninguém escreve em
+`tickets`/`tags` pelo client — mas `tickets`/`contatos` passam pela regra
+GENÉRICA de propósito (gestor+ escreve direto, não tem Cloud Function de
+criar/editar ainda) enquanto `tags` tem bloco DEDICADO com `write: false`
+(só Cloud Function). Corrigido o teste pra separar as duas categorias
+certas, com um comentário explicando a diferença — é fácil confundir uma
+com a outra lendo `firestore.rules.fragment` rápido demais, e por isso vale
+o registro aqui também, não só no próprio arquivo de teste.
+
+**28 testes de regra passando**, cobrindo: isolamento entre empresas (o
+mais crítico), hierarquia de papéis nas duas categorias de escrita
+(genérica vs. dedicada), "login vencido" da empresa (vencido bloqueia,
+futuro libera, ausente não bloqueia ninguém, admin nunca é bloqueado),
+usuário inativo/nunca-convidado, chat por participante (não por empresa), e
+a sessão Baileys inacessível a qualquer client.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,

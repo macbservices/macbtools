@@ -19,6 +19,14 @@ backend/public/*
 *.log
 npm-debug.log*
 
+# Regras montadas pra rodar o emulador local (gerado por
+# scripts/montar-firestore-rules.mjs — a fonte da verdade é
+# firestore.rules.fragment, isto é só um artefato de teste)
+test/rules/firestore.rules.gerado
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
 # Sistema
 .DS_Store
 Thumbs.db

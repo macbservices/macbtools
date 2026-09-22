@@ -1,0 +1,14 @@
+{
+  "//": "Config MÍNIMA só pra rodar o emulador do Firestore localmente e testar firestore.rules.fragment (Fase 7). Não é config de deploy — este módulo não integra com uma instância real do crm-base-premium ainda (ver docs/decisoes.md).",
+  "firestore": {
+    "rules": "test/rules/firestore.rules.gerado"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8090
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

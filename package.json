@@ -7,6 +7,11 @@
     "test:modulos": "node --test modules/**/*.test.js",
     "test:functions": "cd functions && npm test",
     "test:worker": "cd cloud-run/baileys-worker && npm test",
+    "montar:regras": "node scripts/montar-firestore-rules.mjs",
+    "test:regras": "npm run montar:regras && npx firebase emulators:exec --only firestore \"node --test test/rules/*.test.js\"",
     "test": "npm run test:modulos && npm run test:functions && npm run test:worker"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1"
   }
 }

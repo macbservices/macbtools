@@ -80,8 +80,27 @@ function ehGestor() {
 function minhaEmpresa() {
   return meuCadastro().empresaId;
 }
+
+// ⚠️ BUG DE SEGURANÇA REAL, achado pela suíte de regras contra o emulador
+// (Fase 7, test/rules/firestore.rules.test.js) — não hipotético, PEGO
+// RODANDO: a primeira versão desta função só comparava papel/empresaId, sem
+// passar por `ehDaEquipe()`. Resultado: um usuário com `ativo: false`
+// (afastado, ex-funcionário) ou de uma empresa com `dueDate` VENCIDO
+// continuava lendo tickets/contatos/mensagens normalmente, porque nenhuma
+// das ~15 regras que chamam esta função verificava isso — cada uma só
+// perguntava "é da mesma empresa?", nunca "essa pessoa pode estar aqui,
+// hoje?". `ehDaEquipe()` já faz as duas perguntas (ativo + prazo pessoal +
+// prazo da empresa); faltava só encadear.
+//
+// Os dois testes que pegaram isto: "usuário com ativo:false é barrado de
+// tudo, mesmo com papel admin" e "gestor de empresa com dueDate VENCIDO
+// fica bloqueado de tudo" — os dois esperavam falha e a escrita/leitura
+// tinha sucesso. É exatamente o tipo de furo que não aparece testando a
+// tela (a barra e a tela nem mostram a opção pra quem foi desativado) —
+// só aparece testando a regra do banco direto, do jeito que alguém abrindo
+// o console do navegador testaria.
 function ehDaMesmaEmpresa(empresaId) {
-  return meuCadastro().papel == 'admin' || minhaEmpresa() == empresaId;
+  return ehDaEquipe() && (meuCadastro().papel == 'admin' || minhaEmpresa() == empresaId);
 }
 
 // Igual ao chassis: coleções com dono (campo `empresaId` no documento) usadas
