@@ -69,8 +69,9 @@ function ehDaMesmaEmpresa(empresaId) {
 function temDono(colecao) {
   return colecao in [
     'tickets', 'mensagens', 'contatos', 'conexoes', 'filas', 'opcoes-ura',
-    'tags', 'respostas-rapidas'
-    /* MODULOS:COLECOES — completar nas fases seguintes (campanhas, ...) */
+    'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
+    'campanhas', 'envios-de-campanha'
+    /* MODULOS:COLECOES — completar nas fases seguintes */
   ];
 }
 
@@ -78,10 +79,19 @@ function temDono(colecao) {
 // de fora da regra genérica, senão a genérica reabre o que a própria já
 // restringiu. Mesmo aviso do chassis: esquecer de listar aqui NÃO quebra nada
 // visível, só deixa a coleção aberta.
+//
+// ⚠️ `agendamentos` FICOU DE FORA DESTA LISTA por dois commits (Fase 3) —
+// achado só ao escrever a Fase 4, revisando esta função de novo. Nenhum
+// teste automatizado pega esse tipo de esquecimento (é regra do Firestore,
+// não lógica de JS) — só uma leitura atenta desta lista toda vez que uma
+// coleção nova é criada. Fica o registro pro próximo esquecimento custar
+// menos: ao criar uma coleção nova, as DUAS listas (esta e `temDono` acima)
+// são o checklist, não só uma.
 function temRegraPropria(colecao) {
   return colecao in [
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
-    'tags', 'respostas-rapidas'
+    'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
+    'campanhas', 'envios-de-campanha'
   ];
 }
 
@@ -186,6 +196,34 @@ match /dados/app/respostas-rapidas/{id} {
   // gerir-resposta-rapida.js) — mas mesmo assim toda a equipe da empresa lê
   // (útil ver os atalhos dos colegas), só a escrita é restrita a quem criou
   // (ou gestor+), e isso também é decidido na Cloud Function, não aqui.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 3 — agendamentos (mensagem programada).
+match /dados/app/agendamentos/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 4 — campanhas de disparo em massa. `listas-de-contatos/{id}/itens/`
+// (subcoleção com os números de verdade) NÃO tem bloco nenhum aqui, de
+// propósito: o padrão-negado do Firestore já barra o client, mesmo raciocínio
+// da sessão Baileys (ver nota mais acima) — a lista pode ter milhares de
+// números, e não há tela hoje que precise listar cada um deles pro client,
+// só o total (`listas-de-contatos/{id}.totalDeItens`, esse sim lido aqui).
+match /dados/app/listas-de-contatos/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/campanhas/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/envios-de-campanha/{id} {
+  // Leitura para acompanhar o progresso de uma campanha (quantos enviados,
+  // quantos falharam) — é o que a Fase 4 chamaria de "relatório da
+  // campanha" (`CampaignReport` no app atual).
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
   allow write: if false;
 }

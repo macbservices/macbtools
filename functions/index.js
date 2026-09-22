@@ -28,5 +28,14 @@ export {
 export { criarAgendamento, cancelarAgendamento } from './agendamentos/gerir-agendamento.js';
 export { despacharAgendamentosDevidos } from './agendamentos/despachar-agendamentos.js';
 
-// Fases seguintes (campanhas, IA, financeiro, ...) entram aqui à medida que
-// forem implementadas — ver docs/decisoes.md, "Estado da migração".
+// Fase 4 — campanhas de disparo em massa
+export {
+  criarListaDeContatos,
+  importarContatosNaLista,
+  removerListaDeContatos,
+} from './campanhas/gerir-lista-de-contatos.js';
+export { criarCampanha, cancelarCampanha } from './campanhas/gerir-campanha.js';
+export { despacharCampanhas } from './campanhas/despachar-campanhas.js';
+
+// Fases seguintes (IA, financeiro, ...) entram aqui à medida que forem
+// implementadas — ver docs/decisoes.md, "Estado da migração".

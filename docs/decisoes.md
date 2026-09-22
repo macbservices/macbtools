@@ -207,6 +207,40 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
   da Camada 1 (o que o navegador baixa); o servidor pode ter os npm packages
   que precisar. O client não roda nenhuma biblioteca de QR.
 
+## 10. Fase 4 — campanhas
+
+- **Achado ao revisar `firestore.rules.fragment` pra esta fase**: a coleção
+  `agendamentos` (Fase 3) tinha ficado de fora das listas `temDono`/
+  `temRegraPropria` — ou seja, a tela de Agendamentos já commitada estava
+  pedindo leitura de uma coleção que a regra do banco negava por padrão.
+  Corrigido nesta fase, com uma nota deixada na própria regra (ver
+  `firestore.rules.fragment`) pra lembrar de conferir as duas listas sempre
+  que uma coleção nova nascer — não existe teste automatizado que pegue esse
+  tipo de esquecimento (é regra do Firestore, não lógica de JS).
+- **Padrão "outbox"**: uma campanha "explode" numa lista de contatos em
+  documentos `envios-de-campanha` individuais (um por número) antes de
+  disparar qualquer coisa — é o que permite acompanhar progresso item a item
+  e não perder o lugar se o despacho for interrompido no meio. Mesmo padrão
+  que agendamento de mensagem (Fase 3) e disparo de menu da URA (Fase 3) já
+  usam: separar "decidir o que fazer" (grava a intenção) de "fazer de
+  verdade" (um passo seguinte, que pode falhar e ser tentado de novo sem
+  duplicar).
+- **Corrigido antes de rodar**: a primeira versão de
+  `despachar-campanhas.js` buscava a mensagem da campanha errado
+  (`conexao.mensagemDaCampanha`, um campo que não existe) — corrigido pra
+  copiar `campanha.mensagem` pra cada `envios-de-campanha` no momento em que
+  a campanha é "explodida" na lista, então o despacho não precisa mais
+  reconsultar a campanha por número enviado.
+- **Mesma limitação de sempre**: só dispara em conexões Cloud API. Baileys
+  precisaria da mesma fila de saída que `agendamentos` também precisaria —
+  ver item 9.
+- **Importação de contatos**: colar texto (uma linha por contato,
+  "Nome, número" ou só o número), sem parser de CSV nem upload de arquivo —
+  um parser de CSV de verdade (aspas, vírgula dentro de campo, encoding)
+  é biblioteca ou muita linha de código pra uma tela que ainda não tem
+  usuário real testando; fica pra quando alguém precisar de fato importar
+  um CSV exportado de outro sistema.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
@@ -219,7 +253,8 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
 - [x] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos —
       limitação registrada: agendamento só dispara em conexões Cloud API por
       enquanto, ver item 9)
-- [ ] Fase 4 — Campanhas
+- [x] Fase 4 — Campanhas (mesma limitação: só dispara em conexões Cloud API;
+      importação de contatos é colar texto, sem parser de CSV nem upload)
 - [ ] Fase 5 — IA atendente
 - [ ] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos, financeiro)
 - [ ] Fase 7 — Endurecimento de segurança (isolado, sem integrar)
