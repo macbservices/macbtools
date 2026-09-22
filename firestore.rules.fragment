@@ -64,11 +64,12 @@ function ehDaMesmaEmpresa(empresaId) {
 
 // Igual ao chassis: coleções com dono (campo `empresaId` no documento) usadas
 // pela regra genérica de `/dados/app/{colecao}/{id}` — preencher à medida que
-// cada módulo (Fase 1+) declarar sua coleção.
+// cada módulo (Fase 1+) declarar sua coleção. Nomes batem com os usados nas
+// Cloud Functions (functions/whatsapp-cloud/, functions/conexoes/).
 function temDono(colecao) {
   return colecao in [
-    'atendimentos', 'mensagens', 'contatos', 'conexoes', 'filas'
-    /* MODULOS:COLECOES — completar nas fases seguintes */
+    'tickets', 'mensagens', 'contatos', 'conexoes', 'filas'
+    /* MODULOS:COLECOES — completar nas fases seguintes (campanhas, tags, ...) */
   ];
 }
 
@@ -77,7 +78,7 @@ function temDono(colecao) {
 // restringiu. Mesmo aviso do chassis: esquecer de listar aqui NÃO quebra nada
 // visível, só deixa a coleção aberta.
 function temRegraPropria(colecao) {
-  return colecao in ['usuarios', 'empresas', 'conexoes'];
+  return colecao in ['usuarios', 'empresas', 'conexoes', 'mensagens'];
 }
 
 /* ============================================================
@@ -100,6 +101,12 @@ match /usuarios/{id} {
   allow write: if false;
 }
 
+// ⚠️ CAMINHO: raiz (`/empresas/{id}`), igual `usuarios` — NÃO
+// `dados/app/empresas/{id}`. Nada ainda escreve aqui (Fase 6/financeiro);
+// ficando na raiz como `usuarios`, evita que uma leitura via
+// `servicos.db.ler('empresas', id)` (que sempre olha `dados/app`) engane
+// alguém fazendo crer que existe um caminho que ainda não tem função
+// nenhuma escrevendo nele.
 match /empresas/{id} {
   // Config/faturamento da empresa-cliente: só admin (equivalente ao antigo
   // `isSuper`/gestão de Company — aqui não existe mais "super" cross-empresa
@@ -110,13 +117,32 @@ match /empresas/{id} {
   allow write: if false; // sempre por Cloud Function (nunca escrita direta de dueDate/plano)
 }
 
-match /conexoes/{id} {
-  // Conexão WhatsApp (Baileys ou Cloud API): campos de identificação (nome,
-  // status, tipo) são de leitura para quem é da empresa; token/segredo NUNCA
-  // aparecem aqui (ficam no Secret Manager — ver functions/_lib/cofre.js).
-  // Escrita sempre por Cloud Function, nunca direto do client — token da
-  // Meta e credenciais Baileys não podem passar pelo mesmo caminho de
-  // qualquer edição de tela.
+// ⚠️ CAMINHO: `dados/app/conexoes/{id}`, e não `/conexoes/{id}` na raiz —
+// diferente de `usuarios`/`empresas` acima. É onde as Cloud Functions
+// (functions/conexoes/gerir-conexao.js) de fato escrevem, e é o caminho que
+// `servicos.db.observar('conexoes', cb)` do chassis lê (sempre prefixa
+// `dados/app`). Bloco dedicado aqui, mais `temRegraPropria` abaixo, para a
+// regra genérica de `/dados/app/{colecao}/{id}` não reabrir a escrita.
+match /dados/app/conexoes/{id} {
+  // Campos de identificação (nome, status, tipo, phoneNumberId) são de
+  // leitura para quem é da empresa; token/segredo NUNCA aparecem aqui
+  // (ficam no Secret Manager — ver functions/_lib/cofre.js). Escrita sempre
+  // por Cloud Function, nunca direto do client — token da Meta e
+  // credenciais Baileys não podem passar pelo mesmo caminho de qualquer
+  // edição de tela.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Mesmo motivo de caminho que `conexoes` acima: `dados/app/mensagens/{id}`.
+match /dados/app/mensagens/{id} {
+  // Leitura: quem é da empresa dona do ticket. Escrita SEMPRE por Cloud
+  // Function (`enviarTextoCloudApi` no envio, `webhookReceber` no
+  // recebimento) — nunca direto do client. Duas razões, não uma:
+  //   1. Uma mensagem "enviada" que não passou pela Graph API é uma mensagem
+  //      que o cliente da MacbTools acha que foi entregue e não foi.
+  //   2. Deixar o client escrever `deNos: true` livremente permitiria
+  //      forjar histórico de conversa dentro do próprio ticket.
   allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
   allow write: if false;
 }

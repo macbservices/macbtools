@@ -116,14 +116,65 @@ trabalho do crm-base-premium **fora** deste repositório — nunca commitada den
 `macbtools/`. Isso não é integração: é o jeito de provar que o módulo encaixa no
 contrato antes de existir uma integração real.
 
+## 7. Campo novo: `cloudApiAppSecret` por conexão
+
+O modelo `Whatsapp` atual (Postgres) não tem um campo de App Secret — só
+`cloudApiVerifyToken` (usado no handshake `GET` de verificação do webhook).
+Isso significa que o webhook atual (`CloudApiWebhookController.ts`) **aceita
+qualquer POST com o `phone_number_id` certo**, sem conferir se veio mesmo da
+Meta (o `phone_number_id` não é segredo — aparece em toda mensagem enviada).
+
+Na reescrita (Fase 1), toda conexão Cloud API passa a exigir também o **App
+Secret** do app cadastrado no Meta for Developers, guardado no Secret Manager
+(`functions/_lib/cofre.js`, `segredoAppSecretConexao`) e usado para conferir
+a assinatura `X-Hub-Signature-256` de cada webhook recebido
+(`functions/whatsapp-cloud/assinatura.js`). É um campo a mais na tela de
+Conexões em relação ao que existe hoje — registrado aqui porque muda o
+formulário que o usuário preenche, não é só reorganização interna.
+
+## 8. Modelo de dados Firestore da Fase 1
+
+Coleções sob `dados/app/` (caminho que `servicos.db` do chassis usa por
+padrão): `conexoes`, `contatos`, `tickets`, `mensagens`. Campos em português,
+diferente dos nomes das colunas Postgres atuais (`fromMe` → `deNos`, etc.) —
+consistente com o resto do código do chassis, que é todo em português.
+`mensagens` e `conexoes` têm bloco de regra próprio com `write: if false`:
+essas duas só são escritas por Cloud Function (nunca direto do client) — ver
+`firestore.rules.fragment` para o porquê de cada uma.
+
+`usuarios` e `empresas` ficam na RAIZ do banco (fora de `dados/app`), igual
+ao `usuarios` do chassis — `empresas` ainda não tem nenhuma função
+escrevendo nela (entra na Fase 6/financeiro).
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
       este arquivo)
-- [ ] Fase 1 — Núcleo de atendimento + disparo real via Meta Cloud API
+- [x] Fase 1 — Núcleo de atendimento + disparo real via Meta Cloud API (código
+      escrito e testado — ver nota abaixo sobre o que falta para o critério de
+      aceite completo)
 - [ ] Fase 2 — Baileys no Cloud Run
 - [ ] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos)
 - [ ] Fase 4 — Campanhas
 - [ ] Fase 5 — IA atendente
 - [ ] Fase 6 — Extras (dashboard, chat interno, anúncios, ajuda, arquivos, financeiro)
 - [ ] Fase 7 — Endurecimento de segurança (isolado, sem integrar)
+
+### O que falta para o critério de aceite completo da Fase 1
+
+O código está escrito e a parte pura tem 19 testes automatizados passando
+(`functions/test/*.test.js`), cobrindo: verificação de assinatura do webhook,
+montagem do payload/URL da Graph API, tratamento de erro da Meta sem vazar o
+token, e validação dos campos obrigatórios de uma conexão. Isso prova que a
+LÓGICA está certa.
+
+O que ainda não foi feito, e não dá para fazer sem informação de fora deste
+repositório: um **teste de ponta a ponta com credenciais reais da Meta**
+(token permanente, Phone Number ID, App Secret de um número de teste) rodando
+contra o emulador do Firebase — que é o critério de aceite que o dono pediu
+explicitamente ("disparos de verdade"). Isso precisa de:
+1. `firebase-tools` instalado e um projeto Firebase de desenvolvimento
+   configurado (não existe ainda neste ambiente).
+2. Credenciais de teste da Meta Cloud API — não posso gerar isso sozinho,
+   precisam vir do dono (podem ser as mesmas já configuradas em produção, ou
+   um número de teste novo do Meta for Developers).

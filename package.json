@@ -1,0 +1,11 @@
+{
+  "name": "macbtools",
+  "private": true,
+  "type": "module",
+  "description": "MacbTools — em transformação para módulo no padrão crm-base-premium (ver docs/decisoes.md). backend/ e frontend/ continuam sendo o app atual (Express/React); modules/ e functions/ são o código novo.",
+  "scripts": {
+    "test:modulos": "node --test modules/**/*.test.js",
+    "test:functions": "cd functions && npm test",
+    "test": "npm run test:modulos && npm run test:functions"
+  }
+}

@@ -126,3 +126,11 @@ export function segredoTokenConexao(conexaoId) {
 export function segredoChaveIA(promptId) {
   return `macbtools-prompt-${promptId}-chave-ia`;
 }
+
+// App Secret do app Meta for Developers usado por esta conexão — necessário
+// para conferir a assinatura do webhook (ver functions/whatsapp-cloud/
+// assinatura.js). Campo novo: o modelo `Whatsapp` atual não tinha isso (só
+// `cloudApiVerifyToken`, que serve só para o handshake, não para assinatura).
+export function segredoAppSecretConexao(conexaoId) {
+  return `macbtools-conexao-${conexaoId}-app-secret`;
+}
