@@ -108,3 +108,31 @@ export const atualizarCredenciaisCloudApi = onCall(async request => {
 
   return { ok: true };
 });
+
+// Conexão Baileys (QR Code): bem mais simples que a Cloud API — não pede
+// token nem App Secret, o "login" é o próprio WhatsApp do celular escaneando
+// o QR Code. Só cria o documento; o worker Cloud Run
+// (cloud-run/baileys-worker/) detecta a conexão nova por `onSnapshot` e
+// inicia o socket sozinho (ver docs/decisoes.md, item 9) — esta função não
+// fala com o worker diretamente.
+export const criarConexaoBaileys = onCall(async request => {
+  const { empresaId, nome } = request.data || {};
+  if (!empresaId) throw new HttpsError('invalid-argument', 'empresaId é obrigatório.');
+  if (!nome) throw new HttpsError('invalid-argument', 'nome é obrigatório.');
+
+  await assertGestorDaEmpresa(request.auth, empresaId);
+
+  const db = getFirestore();
+  const ref = db.collection('dados/app/conexoes').doc();
+
+  await ref.set({
+    empresaId,
+    nome,
+    tipo: 'baileys',
+    status: 'aguardando_qr',
+    criadaEm: FieldValue.serverTimestamp(),
+    atualizadaEm: FieldValue.serverTimestamp(),
+  });
+
+  return { id: ref.id };
+});

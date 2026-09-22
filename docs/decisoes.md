@@ -146,6 +146,60 @@ essas duas só são escritas por Cloud Function (nunca direto do client) — ver
 ao `usuarios` do chassis — `empresas` ainda não tem nenhuma função
 escrevendo nela (entra na Fase 6/financeiro).
 
+## 9. Fase 2 — worker Baileys no Cloud Run
+
+`cloud-run/baileys-worker/`: serviço separado das Cloud Functions (ver
+decisão 3 no topo deste arquivo). Pontos que valem registro:
+
+- **Versão do Baileys, pinada**: `@whiskeysockets/baileys@^6.7.9` (resolveu
+  `6.7.24` na instalação), pela primeira vez uma versão de verdade do npm —
+  o `backend/package.json` atual usa `github:WhiskeySockets/Baileys` **sem
+  nenhuma versão fixada**, que é a causa direta dos erros de tipo que
+  aparecem hoje ao rodar `npm run build` no backend antigo (a lib mudou o
+  formato de `AuthenticationCreds` numa atualização, o código não acompanhou
+  — comentado na sessão anterior). Não mexi no `backend/` atual pra
+  consertar isso (fora do escopo desta transformação, o app antigo continua
+  rodando como está), mas o worker novo nasce sem esse problema.
+- **Sessão Baileys em subcoleção, não em campo do documento**: `dados/app/
+  conexoes/{id}/segredo/sessao`, sem bloco de regra nenhum — o
+  padrão-negado do Firestore já veta qualquer leitura/escrita do client
+  (ver firestore.rules.fragment). Diferente do token da Cloud API (que vai
+  pro Secret Manager): a sessão Baileys é um blob que cresce com o uso
+  (chaves de sessão acumulam por contato conversado) e pode passar dos
+  64KiB por versão que o Secret Manager aceita — Firestore (limite de 1MB
+  por documento) é o lugar certo pra isso, é literalmente o mesmo formato
+  que já está numa coluna TEXT do Postgres hoje.
+- **Import entre pacotes por caminho relativo**: `worker.js` importa
+  `../../../functions/_lib/mensageria.js` direto — mesma lógica de
+  contato/ticket/mensagem usada pelo webhook da Cloud API (Fase 1), extraída
+  pra não duplicar regra de negócio entre os dois canais. Isso funciona hoje
+  porque os dois pacotes vivem no mesmo repositório Git, mas é uma
+  **pendência de empacotamento pra resolver antes de um deploy de verdade**
+  (Fase 7): quando `functions/` e `cloud-run/baileys-worker/` virarem dois
+  deploys de fato separados (contêiner Docker vs. Cloud Functions), a forma
+  mais limpa é um pacote npm privado publicado uma vez e instalado nos dois
+  — evita o Dockerfile precisar copiar arquivo de fora da própria pasta do
+  serviço (o `Dockerfile` atual já faz isso, funciona, mas é frágil: builda
+  só com o contexto na raiz do repo, documentado no próprio arquivo).
+- **O worker observa o Firestore, não escuta requisição por conexão criada**:
+  diferente do Express atual (que chama `StartWhatsAppSession` direto na
+  rota que cria a conexão), este worker reage a mudanças em
+  `dados/app/conexoes` (`tipo == 'baileys'`) via `onSnapshot` — nasce uma
+  conexão, ele detecta e inicia; a conexão some, ele derruba o socket. Isso
+  também resolve sozinho o caso do próprio worker reiniciar (deploy novo,
+  crash, Cloud Run escalando a zero e voltando): ele resincroniza do zero a
+  partir do que está gravado, sem precisar lembrar de nada em disco.
+- **Concluído nesta sessão**: `functions/conexoes/gerir-conexao.js` ganhou
+  `criarConexaoBaileys` (sem token/App Secret — só `empresaId` e `nome`) e
+  `modules/macbtools-conexoes/module.js` traz a tela de Conexões completa
+  (criar os dois tipos, listar com status em tempo real via `onSnapshot`,
+  mostrar o QR Code quando `status == 'aguardando_qr'`).
+- **QR Code como imagem de verdade, não texto**: renderizado no WORKER
+  (Cloud Run, `qrcode` do npm) e entregue ao client já como `data:image/png`
+  pronto pra virar `<img>` — a doutrina de "zero dependência de runtime" é só
+  da Camada 1 (o que o navegador baixa); o servidor pode ter os npm packages
+  que precisar. O client não roda nenhuma biblioteca de QR.
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
@@ -153,7 +207,8 @@ escrevendo nela (entra na Fase 6/financeiro).
 - [x] Fase 1 — Núcleo de atendimento + disparo real via Meta Cloud API (código
       escrito e testado — ver nota abaixo sobre o que falta para o critério de
       aceite completo)
-- [ ] Fase 2 — Baileys no Cloud Run
+- [x] Fase 2 — Baileys no Cloud Run (worker, sessão em Firestore, tela de
+      conexões e QR Code como imagem — ver item 9 acima)
 - [ ] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos)
 - [ ] Fase 4 — Campanhas
 - [ ] Fase 5 — IA atendente

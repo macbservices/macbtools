@@ -11,8 +11,11 @@ export { webhookVerificar, webhookReceber } from './whatsapp-cloud/webhook.js';
 export {
   criarConexaoCloudApi,
   atualizarCredenciaisCloudApi,
+  criarConexaoBaileys,
 } from './conexoes/gerir-conexao.js';
 
-// Fases seguintes (Baileys/Cloud Run, campanhas, IA, financeiro, ...) entram
-// aqui à medida que forem implementadas — ver docs/decisoes.md, "Estado da
-// migração".
+// Fase 2 — o worker em si (cloud-run/baileys-worker/) não é uma Cloud
+// Function, é um deploy separado (Cloud Run) — ver docs/decisoes.md, item 3.
+
+// Fases seguintes (campanhas, IA, financeiro, ...) entram aqui à medida que
+// forem implementadas — ver docs/decisoes.md, "Estado da migração".

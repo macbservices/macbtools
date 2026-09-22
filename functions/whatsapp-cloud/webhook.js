@@ -8,9 +8,10 @@
 // verificação, POST é a entrega de eventos (mensagem nova, status).
 
 import { onRequest } from 'firebase-functions/v2/https';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore } from 'firebase-admin/firestore';
 import { assinaturaValida } from './assinatura.js';
 import { lerSegredo, segredoAppSecretConexao } from '../_lib/cofre.js';
+import { processarMensagemDeTextoRecebida } from '../_lib/mensageria.js';
 
 // ===========================================================================
 // PARTE PURA — extrai o que interessa do payload da Meta, sem tocar em
@@ -117,7 +118,14 @@ export const webhookReceber = onRequest(async (req, res) => {
 
     for (const msg of mensagens) {
       // eslint-disable-next-line no-await-in-loop
-      await processarMensagemRecebida(db, conexaoDoc.id, conexao, msg);
+      await processarMensagemDeTextoRecebida(db, {
+        empresaId: conexao.empresaId,
+        conexaoId: conexaoDoc.id,
+        de: msg.de,
+        nomeRemetente: msg.nomeRemetente,
+        mensagemId: msg.waMessageId,
+        texto: msg.texto,
+      });
     }
 
     res.sendStatus(200);
@@ -131,87 +139,3 @@ export const webhookReceber = onRequest(async (req, res) => {
   }
 });
 
-async function processarMensagemRecebida(db, conexaoId, conexao, msg) {
-  const empresaId = conexao.empresaId;
-
-  const contato = await encontrarOuCriarContato(db, empresaId, msg.de, msg.nomeRemetente);
-  const ticket = await encontrarOuCriarTicket(db, empresaId, conexaoId, contato.id);
-
-  await db.doc(`dados/app/mensagens/${msg.waMessageId}`).set({
-    empresaId,
-    ticketId: ticket.id,
-    contatoId: contato.id,
-    conexaoId,
-    corpo: msg.texto,
-    deNos: false,
-    lida: false,
-    tipoMidia: 'chat',
-    criadaEm: FieldValue.serverTimestamp(),
-  });
-
-  await db.doc(`dados/app/tickets/${ticket.id}`).update({
-    ultimaMensagem: msg.texto,
-    mensagensNaoLidas: FieldValue.increment(1),
-    atualizadoEm: FieldValue.serverTimestamp(),
-  });
-
-  // TODO (Fase 5): acionar aqui a resposta automática da IA/base de
-  // conhecimento, igual ao TODO já registrado no service atual — fica para
-  // a fase da IA atendente, preservando os 3 fixes do INSTALL.md.
-}
-
-async function encontrarOuCriarContato(db, empresaId, numero, nome) {
-  const colecao = db.collection('dados/app/contatos');
-  const busca = await colecao
-    .where('empresaId', '==', empresaId)
-    .where('numero', '==', numero)
-    .limit(1)
-    .get();
-
-  if (!busca.empty) {
-    const doc = busca.docs[0];
-    return { id: doc.id, ...doc.data() };
-  }
-
-  const ref = await colecao.add({
-    empresaId,
-    nome: nome || numero,
-    numero,
-    isGrupo: false,
-    criadoEm: FieldValue.serverTimestamp(),
-  });
-  return { id: ref.id, nome: nome || numero, numero };
-}
-
-// Réplica simplificada de `FindOrCreateTicketService.ts` para a Fase 1:
-// reabre o ticket mais recente do contato se ainda estiver aberto/pendente,
-// senão cria um novo "pendente". A regra mais fina de reabrir um ticket
-// FECHADO só dentro de uma janela de 2h (presente no serviço atual) fica
-// para quando o módulo de filas/transferência for portado (Fase 3).
-async function encontrarOuCriarTicket(db, empresaId, conexaoId, contatoId) {
-  const colecao = db.collection('dados/app/tickets');
-  const busca = await colecao
-    .where('empresaId', '==', empresaId)
-    .where('contatoId', '==', contatoId)
-    .where('status', 'in', ['aberto', 'pendente'])
-    .orderBy('atualizadoEm', 'desc')
-    .limit(1)
-    .get();
-
-  if (!busca.empty) {
-    const doc = busca.docs[0];
-    return { id: doc.id, ...doc.data() };
-  }
-
-  const ref = await colecao.add({
-    empresaId,
-    contatoId,
-    conexaoId,
-    status: 'pendente',
-    mensagensNaoLidas: 0,
-    isGrupo: false,
-    criadoEm: FieldValue.serverTimestamp(),
-    atualizadoEm: FieldValue.serverTimestamp(),
-  });
-  return { id: ref.id, empresaId, contatoId, conexaoId, status: 'pendente' };
-}

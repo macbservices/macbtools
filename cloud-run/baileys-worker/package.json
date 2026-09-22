@@ -1,0 +1,19 @@
+{
+  "name": "macbtools-baileys-worker",
+  "private": true,
+  "type": "module",
+  "description": "Worker Cloud Run que mantém as conexões WhatsApp Baileys (QR Code) vivas. Serviço separado das Cloud Functions porque Baileys precisa de um processo Node persistente com socket TCP — não cabe em Functions serverless. Ver docs/decisoes.md, item 3.",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "firebase-admin": "^14.3.0",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

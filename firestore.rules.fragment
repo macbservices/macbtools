@@ -134,6 +134,16 @@ match /dados/app/conexoes/{id} {
   allow write: if false;
 }
 
+// ⚠️ SEM BLOCO `match` para `dados/app/conexoes/{id}/segredo/{doc}` — DE
+// PROPÓSITO, não esquecimento. É onde a sessão Baileys (chaves do Signal
+// Protocol — quem as tem decifra as conversas daquela conexão) fica, escrita
+// só pelo worker Cloud Run via Admin SDK (cloud-run/baileys-worker/src/
+// sessao-firestore.js). Sem bloco nenhum casando esse caminho, o
+// padrão-negado do Firestore já barra QUALQUER leitura/escrita do client —
+// nem `ehAdmin()` alcança. Se um dia precisar expor alguma coisa daqui pro
+// client (não deveria), isso é uma decisão nova, registrada, não um bloco
+// esquecido de adicionar.
+
 // Mesmo motivo de caminho que `conexoes` acima: `dados/app/mensagens/{id}`.
 match /dados/app/mensagens/{id} {
   // Leitura: quem é da empresa dona do ticket. Escrita SEMPRE por Cloud
