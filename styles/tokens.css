@@ -1,0 +1,123 @@
+/* TOKENS — a única fonte de valores visuais do MacbTools (Padrão E3 do
+ * crm-base-premium). Este arquivo é o que muda de produto para produto dentro
+ * da carcaça — o resto (base/, ui/) é código do chassis e não é duplicado
+ * aqui (ver docs/decisoes.md, item 6).
+ *
+ * ---------------------------------------------------------------------------
+ * ARQUÉTIPO: A1 — SUÍÇO MINIMAL. (Herdado do crm-base-premium.)
+ * ---------------------------------------------------------------------------
+ *
+ * Precisão, calma, competência. Quase-branco dominante, UM acento usado com
+ * parcimônia, grid rígido, tudo alinhado à esquerda, movimento mínimo. Certo
+ * para uma central de atendimento: quem entra aqui vem TRABALHAR — o
+ * protagonista é o ticket/a conversa, não a casca.
+ *
+ * DESVIO REGISTRADO (herdado do chassis): o acento é configurável por cliente
+ * — aqui fixado na cor histórica do MacbTools (`#682EE3`), a mesma usada no
+ * tema MUI atual (`frontend/src/App.js`), para a transição visual não ser um
+ * susto para quem já usa o sistema hoje.
+ *
+ * VALOR FORA DESTA LISTA É ERRO ("valor mágico").
+ */
+
+:root {
+  /* ---- Cor: marca (herdada do MacbTools atual, frontend/src/App.js) --- */
+  --cor-principal: #682ee3;
+  --cor-principal-2: #8b5cf6;
+  --cor-principal-hover: #5423b8;
+  --grad-principal: linear-gradient(135deg, #682ee3, #8b5cf6);
+
+  /* ---- Cor: neutros em camadas de elevação ---------------------------- */
+  --cor-fundo: #ffffff;
+  --cor-superficie: #f5f3fc;
+  --cor-superficie-2: #ece7fa;
+  --cor-borda: #e6e1f5;
+  --linha: rgba(30, 20, 60, 0.1);
+  --cor-texto: #1c1730;
+  --cor-texto-fraco: #6b6580;
+  --cor-acao-quieta: #7d7595;
+
+  --cor-hover: var(--cor-superficie);
+  --cor-hover-forte: var(--cor-superficie-2);
+
+  /* ---- Cor: funcionais, dessaturadas ao tema -------------------------- */
+  --cor-ok: #16a34a;
+  --cor-erro: #dc2626;
+  --cor-atencao: #b45309;
+
+  /* ---- Espaço: uma escala só, de 4px ---------------------------------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --espaco: var(--s-4);
+
+  /* ---- Forma: raios com lógica ---------------------------------------- */
+  --raio-xs: 6px;
+  --raio-sm: 10px;
+  --raio: 14px;
+  --raio-lg: 18px;
+  --raio-redondo: 999px;
+
+  /* ---- Elevação: duas camadas, tingidas com a marca -------------------- */
+  --sombra: 0 1px 2px rgba(28, 23, 48, 0.06), 0 4px 16px rgba(32, 24, 60, 0.08);
+  --sombra-forte:
+    0 2px 6px color-mix(in srgb, var(--cor-principal) 12%, transparent),
+    0 10px 28px color-mix(in srgb, var(--cor-principal) 20%, transparent);
+
+  /* ---- Movimento: a escala do chassis ---------------------------------- */
+  --t-micro: 0.15s;
+  --t-estado: 0.3s;
+  --t-entrada: 0.7s;
+  --curva-entrada: cubic-bezier(0.16, 0.84, 0.28, 1);
+  --curva-estado: cubic-bezier(0.4, 0.2, 0.2, 1);
+
+  /* ---- Camadas: escala fechada ------------------------------------------ */
+  --z-topo: 20;
+  --z-overlay: 30;
+  --z-gaveta: 40;
+  --z-modal: 50;
+  --z-aviso: 60;
+
+  /* ---- As três áreas com cor própria ------------------------------------ */
+  --cor-topo: var(--cor-fundo);
+  --cor-conteudo: var(--cor-superficie);
+  --cor-rodape: var(--cor-fundo);
+
+  /* ---- A largura da coluna de conteúdo (telas de lista/atendimento não
+   * seguem esta medida — são de grade, não de parágrafo; ver módulos) ---- */
+  --container: 1120px;
+
+  /* ---- Tipografia -------------------------------------------------------- */
+  --fonte: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ===========================================================================
+ * TEMA ESCURO — escolha do dono da instalação, não do atendente.
+ * Redefine só os neutros; a cor de marca continua a mesma.
+ * ===========================================================================
+ */
+:root[data-tema='escuro'] {
+  --cor-fundo: #15111f;
+  --cor-superficie: #100d19;
+  --cor-superficie-2: #211a33;
+  --cor-borda: #2b2340;
+  --linha: rgba(238, 233, 248, 0.12);
+  --cor-texto: #efeaf8;
+  --cor-texto-fraco: #a49bc0;
+  --cor-acao-quieta: #8b81a8;
+
+  --cor-ok: #4ade80;
+  --cor-erro: #f87171;
+  --cor-atencao: #fbbf24;
+
+  --cor-hover: color-mix(in srgb, var(--cor-principal) 22%, transparent);
+  --cor-hover-forte: color-mix(in srgb, var(--cor-principal) 34%, transparent);
+
+  --sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --sombra-forte: 0 2px 8px rgba(0, 0, 0, 0.4), 0 14px 34px rgba(0, 0, 0, 0.5);
+}

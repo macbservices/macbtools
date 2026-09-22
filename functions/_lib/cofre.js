@@ -1,0 +1,128 @@
+// O COFRE: onde moram as credenciais que não podem vazar — token da API
+// oficial da Meta, chave de IA (OpenAI/Groq), e mais tarde chave de gateway
+// de pagamento (Fase 6). Mesmo mecanismo do crm-base-premium
+// (functions/_lib/cofre.js), adaptado ao MacbTools.
+//
+// ===========================================================================
+// POR QUE NÃO NO FIRESTORE
+// ===========================================================================
+// Com o token da Meta, dá para enviar mensagem em nome da conexão do
+// cliente; com a chave de IA, dá para gastar o crédito dele. Tudo no
+// Firestore entra em backup diário/semanal — guardar essas credenciais ali
+// transformaria os arquivos de backup em objetos de valor para quem os
+// achasse. Aqui elas ficam no Secret Manager do Google: fora do banco, fora
+// do backup, com acesso concedido só à conta de serviço das Functions.
+//
+// ===========================================================================
+// POR QUE LIDO EM TEMPO DE EXECUÇÃO, E NÃO PELO `defineSecret`
+// ===========================================================================
+// `defineSecret` amarra o valor no momento do deploy — trocar o token da
+// Meta (ex.: reconectar uma conexão) exigiria um deploy toda vez. Lendo em
+// execução, salvar o valor novo na tela de Conexões basta: a próxima
+// invocação já pega a versão nova.
+
+import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
+
+const cliente = new SecretManagerServiceClient();
+
+// Cinco minutos: sem cache, todo envio de mensagem pagaria uma chamada extra
+// ao Secret Manager; cache longo demais é o tempo em que um token REVOGADO
+// (ex.: cliente trocou o token no Meta Business Manager) continua sendo
+// usado por uma instância que já estava de pé.
+const VALIDADE_CACHE_MS = 5 * 60 * 1000;
+
+const cache = new Map();
+
+function projeto() {
+  if (process.env.GCLOUD_PROJECT) return process.env.GCLOUD_PROJECT;
+  try {
+    return JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId || '';
+  } catch {
+    return '';
+  }
+}
+
+export function caminhoDoSegredo(nome) {
+  return `projects/${projeto()}/secrets/${nome}`;
+}
+
+// `null` quando o segredo ainda não tem valor — estado normal de uma conexão
+// recém-criada, antes do admin colar o token. NÃO lança nesse caso.
+export async function lerSegredo(nome) {
+  const guardado = cache.get(nome);
+  if (guardado && guardado.ate > Date.now()) return guardado.valor;
+
+  try {
+    const [versao] = await cliente.accessSecretVersion({
+      name: `${caminhoDoSegredo(nome)}/versions/latest`,
+    });
+    const valor = versao.payload.data.toString('utf8').trim();
+    cache.set(nome, { valor, ate: Date.now() + VALIDADE_CACHE_MS });
+    return valor || null;
+  } catch (e) {
+    if (e && (e.code === 5 || e.code === 3)) {
+      cache.set(nome, { valor: null, ate: Date.now() + VALIDADE_CACHE_MS });
+      return null;
+    }
+    // ⚠️ Nunca logar `e` inteiro: alguns erros do SDK devolvem o pedido
+    // junto, e o pedido pode conter o nome do segredo com contexto sensível.
+    console.error('COFRE: não consegui ler', nome, e && e.message);
+    throw new Error('Não consegui ler uma credencial protegida.', { cause: e });
+  }
+}
+
+// Grava uma versão nova E DESLIGA AS ANTERIORES — é o que faz "trocar o
+// token" significar alguma coisa de verdade.
+export async function gravarSegredo(nome, valor) {
+  const texto = String(valor || '').trim();
+  if (!texto) throw new Error('Valor vazio.');
+
+  const pai = caminhoDoSegredo(nome);
+  const [nova] = await cliente.addSecretVersion({
+    parent: pai,
+    payload: { data: Buffer.from(texto, 'utf8') },
+  });
+
+  try {
+    const [versoes] = await cliente.listSecretVersions({ parent: pai });
+    for (const v of versoes) {
+      if (v.name === nova.name) continue;
+      if (v.state !== 'ENABLED') continue;
+      await cliente.destroySecretVersion({ name: v.name });
+    }
+  } catch (e) {
+    console.error(
+      'COFRE: versão nova gravada, mas não consegui destruir as antigas de',
+      nome,
+      e && e.message,
+    );
+  }
+
+  cache.set(nome, { valor: texto, ate: Date.now() + VALIDADE_CACHE_MS });
+  return nova.name;
+}
+
+export function esquecerCache(nome) {
+  if (nome) cache.delete(nome);
+  else cache.clear();
+}
+
+// O que pode aparecer na tela de uma conexão/prompt configurado: os quatro
+// últimos caracteres — confirma "é o token que colei ontem?" sem que o valor
+// saia do cofre.
+export function pistaDaChave(chave) {
+  const t = String(chave || '');
+  if (t.length < 8) return '••••';
+  return `•••• ${t.slice(-4)}`;
+}
+
+// Nome padronizado do segredo de uma conexão WhatsApp Cloud API — um segredo
+// por conexão (não um só para todas), porque cada cliente MacbTools pode ter
+// várias conexões/números com tokens diferentes.
+export function segredoTokenConexao(conexaoId) {
+  return `macbtools-conexao-${conexaoId}-token`;
+}
+
+export function segredoChaveIA(promptId) {
+  return `macbtools-prompt-${promptId}-chave-ia`;
+}

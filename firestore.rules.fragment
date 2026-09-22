@@ -1,0 +1,138 @@
+// FRAGMENTO de regras do Firestore para o módulo MacbTools — NÃO é um
+// firestore.rules completo e não roda sozinho. No dia da integração real com
+// um clone do crm-base-premium, os blocos abaixo são colados dentro do
+// firestore.rules da carcaça, nos marcadores /* MODULOS:REGRAS */ e
+// /* MODULOS:COLECOES */ (ver docs/decisoes.md, item 6). Até lá, isto é
+// testado com `firebase emulators:exec` contra uma cópia local de trabalho
+// do chassis (nunca commitada dentro deste repositório).
+//
+// Os helpers `ehDaEquipe()`/`ehAdmin()`/`ehGestor()` são idênticos ao padrão
+// do crm-base-premium. O que MUDA é o "alcance": o chassis usa uma LISTA de
+// projetos por pessoa (`blogs`/escopo); o MacbTools usa `empresaId` — cada
+// usuário `gestor`/`membro` pertence a UMA empresa-cliente só, `admin`
+// alcança todas as empresas do projeto Firebase (ver
+// functions/_lib/empresa.js — este bloco é o gêmeo dele, do lado das
+// regras, e os dois precisam ficar em sincronia, igual escopo.js/
+// functions/_lib/escopo.js no chassis).
+
+/* ============================================================
+ * HELPERS — colar dentro de `service cloud.firestore { match /databases/{database}/documents { ... } }`
+ * ============================================================ */
+
+function meuCadastro() {
+  return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+}
+
+// Mesmo motivo do chassis: checar contra o relógio do SERVIDOR na hora do
+// acesso, não por tarefa noturna. `admin` nunca vence; campo ausente/null
+// significa "sem prazo" (nenhum cadastro existente perde acesso sozinho
+// quando este campo começar a ser usado).
+function acessoNoPrazo() {
+  return meuCadastro().papel == 'admin'
+    || !('acessoAte' in meuCadastro())
+    || meuCadastro().acessoAte == null
+    || meuCadastro().acessoAte > request.time;
+}
+
+function ehDaEquipe() {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+    && meuCadastro().ativo == true
+    && acessoNoPrazo();
+}
+
+function ehAdmin() {
+  return ehDaEquipe() && meuCadastro().papel == 'admin';
+}
+
+// Destranca (nunca tranca) coleções de conteúdo do dia a dia (filas,
+// campanhas, respostas rápidas, tags). NÃO cobre: usuarios, empresas
+// (config/faturamento), conexoes (token/segredo), auditoria — essas exigem
+// ehAdmin() sempre, igual à lista equivalente do chassis.
+function ehGestor() {
+  return ehDaEquipe() && meuCadastro().papel in ['admin', 'gestor'];
+}
+
+// O "alcance" do MacbTools: uma empresa só (não uma lista). Ver o comentário
+// no topo do arquivo sobre a diferença com o escopo do chassis.
+function minhaEmpresa() {
+  return meuCadastro().empresaId;
+}
+function ehDaMesmaEmpresa(empresaId) {
+  return meuCadastro().papel == 'admin' || minhaEmpresa() == empresaId;
+}
+
+// Igual ao chassis: coleções com dono (campo `empresaId` no documento) usadas
+// pela regra genérica de `/dados/app/{colecao}/{id}` — preencher à medida que
+// cada módulo (Fase 1+) declarar sua coleção.
+function temDono(colecao) {
+  return colecao in [
+    'atendimentos', 'mensagens', 'contatos', 'conexoes', 'filas'
+    /* MODULOS:COLECOES — completar nas fases seguintes */
+  ];
+}
+
+// Coleções com regra PRÓPRIA (bloco `match` dedicado abaixo) — precisam ficar
+// de fora da regra genérica, senão a genérica reabre o que a própria já
+// restringiu. Mesmo aviso do chassis: esquecer de listar aqui NÃO quebra nada
+// visível, só deixa a coleção aberta.
+function temRegraPropria(colecao) {
+  return colecao in ['usuarios', 'empresas', 'conexoes'];
+}
+
+/* ============================================================
+ * REGRAS POR COLEÇÃO
+ * ============================================================ */
+
+match /usuarios/{id} {
+  // Cada pessoa lê o próprio cadastro; admin lê qualquer um da mesma
+  // instalação (não existe "ver colega de outra empresa-cliente" — cada
+  // empresa-cliente MacbTools, quando o modelo multiempresa interno estiver
+  // em uso, só enxerga a própria equipe).
+  allow read: if request.auth != null
+    && (request.auth.uid == id
+        || (ehAdmin() && resource.data.empresaId == minhaEmpresa()));
+
+  // Ninguém escreve o próprio cadastro pelo client — papel/empresa/ativo só
+  // mudam por Cloud Function (Admin SDK), que também sincroniza o custom
+  // claim (functions/_lib/claims.js). Único campo que a própria pessoa pode
+  // tocar: preferências de UI, se/quando existirem.
+  allow write: if false;
+}
+
+match /empresas/{id} {
+  // Config/faturamento da empresa-cliente: só admin (equivalente ao antigo
+  // `isSuper`/gestão de Company — aqui não existe mais "super" cross-empresa
+  // porque a isolação entre clientes MacbTools passa a ser por projeto
+  // Firebase, ver docs/decisoes.md item 1; dentro de UM projeto, admin já é
+  // o nível mais alto que existe).
+  allow read: if ehAdmin();
+  allow write: if false; // sempre por Cloud Function (nunca escrita direta de dueDate/plano)
+}
+
+match /conexoes/{id} {
+  // Conexão WhatsApp (Baileys ou Cloud API): campos de identificação (nome,
+  // status, tipo) são de leitura para quem é da empresa; token/segredo NUNCA
+  // aparecem aqui (ficam no Secret Manager — ver functions/_lib/cofre.js).
+  // Escrita sempre por Cloud Function, nunca direto do client — token da
+  // Meta e credenciais Baileys não podem passar pelo mesmo caminho de
+  // qualquer edição de tela.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+/* ============================================================
+ * REGRA GENÉRICA — mesmo padrão /dados/app/{colecao}/{id} do chassis, para
+ * as coleções de conteúdo que ainda não têm bloco próprio (filas, tickets,
+ * mensagens, contatos, campanhas — Fases 1+). Cada uma ganha bloco dedicado
+ * à medida que a fase correspondente for implementada; até lá, esta linha
+ * cobre com a regra padrão: leitura para quem é da equipe (E da mesma
+ * empresa — ver nota abaixo), escrita para gestor+.
+ * ============================================================ */
+
+match /dados/app/{colecao}/{id} {
+  allow read: if !temRegraPropria(colecao) && temDono(colecao)
+    && ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if !temRegraPropria(colecao) && temDono(colecao) && ehGestor()
+    && ehDaMesmaEmpresa(request.resource.data.empresaId);
+}
