@@ -30,6 +30,11 @@ firestore-debug.log
 # Config do emulador de preview local descartável (Fase 7+, não é deploy)
 firebase.preview.json
 
+# Scripts de apoio do preview local e notas de continuidade entre sessões
+# (podem citar número/conta de teste real do dono — nunca sobe)
+local-preview/
+docs/retomar-sessao.md
+
 # Sistema
 .DS_Store
 Thumbs.db
