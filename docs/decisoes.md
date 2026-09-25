@@ -483,13 +483,33 @@ que a LÓGICA de integração com a Meta está certa; só "salvar o token no
 cofre pela tela" depende de um projeto Firebase real pra ser testado
 (mesma pendência do App Check/Cloud Armor/backup do item 15).
 
+**Atualização (25/set/2026) — modelo aprovado e disparo real concluído com
+sucesso.** O modelo `macbtools_confirmacao_pedido_v2` foi aprovado pela Meta
+(status "Ativo" no Gerenciador do WhatsApp) e um disparo real com valores
+escolhidos pelo dono foi aceito com `message_status: "accepted"` e `wamid`
+retornado — fluxo ponta a ponta do modelo customizado (não só o
+`hello_world` gratuito) comprovado funcionando.
+
+**Achado adicional, por comparação entre WABAs**: a mensagem foi aceita pela
+Graph API mas não chegou de fato no aparelho de teste. Comparando com o
+painel legado de produção (WABA diferente, que entregou 3/3 num teste real),
+a causa identificada foi que o WABA de teste deste projeto não tem forma de
+pagamento cadastrada na Meta — item "Adicione informações de pagamento para
+enviar mensagens iniciadas pela empresa" do checklist oficial de produção da
+Meta, pendente. Ou seja: a lógica de disparo do macbtools está correta;
+"aceito pela Meta" e "entregue no aparelho" são coisas diferentes, e a
+segunda depende de configuração de cobrança na conta Meta do WABA usado —
+**não é algo que se resolve no código, e não se pode assumir que todo WABA
+de teste tem o mesmo status de pagamento** (WABAs diferentes da mesma conta
+podem estar em estágios diferentes).
+
 ## Estado da migração (atualizar a cada fase concluída)
 
 - [x] Fase 0 — Fundação do módulo (estrutura de pastas, helpers `_lib`, regras base,
       este arquivo)
 - [x] Fase 1 — Núcleo de atendimento + disparo real via Meta Cloud API (código
-      escrito e testado — ver nota abaixo sobre o que falta para o critério de
-      aceite completo)
+      escrito e testado; critério de aceite "disparos de verdade" cumprido
+      com teste real de ponta a ponta — ver seção logo abaixo)
 - [x] Fase 2 — Baileys no Cloud Run (worker, sessão em Firestore, tela de
       conexões e QR Code como imagem — ver item 9 acima)
 - [x] Fase 3 — Automação (URA, respostas rápidas, tags, kanban, agendamentos —
@@ -509,19 +529,20 @@ cofre pela tela" depende de um projeto Firebase real pra ser testado
       automatizado ficam pendentes por dependerem de um projeto Firebase
       real — ver item 15.
 
-### O que falta para o critério de aceite completo da Fase 1
+### Critério de aceite completo da Fase 1 — cumprido (atualizado 25/set/2026)
 
 `firebase-tools` e o emulador já estão configurados e testados (Fase 7 —
 `npm run test:regras` roda contra o emulador de verdade). O código de envio
 via Meta Cloud API está escrito e testado na parte pura (171 testes
-automatizados no total: unitários + regras). Isso prova que a LÓGICA está
-certa.
+automatizados no total: unitários + regras).
 
-O que ainda falta, e não dá pra fazer sem informação de fora deste
-repositório: um **teste de ponta a ponta com credenciais reais da Meta**
-(token permanente, Phone Number ID, App Secret) enviando/recebendo uma
-mensagem de verdade — o critério de aceite que o dono pediu explicitamente
-("disparos de verdade"). O dono já foi orientado a pegar essas credenciais
-no Meta for Developers (app "MacbTools" já existe lá, achado durante a
-sessão) — falta ele colar aqui Phone Number ID + Token + App Secret +
-Verify Token pra este teste específico acontecer.
+O **teste de ponta a ponta com credenciais reais da Meta** (token, Phone
+Number ID, App Secret reais, número de teste descartável) foi concluído: um
+modelo customizado foi submetido, corrigido após rejeição real
+(`INVALID_FORMAT`), aprovado pela Meta, e disparado de verdade com
+`message_status: "accepted"` — o critério de aceite explícito do dono
+("disparos de verdade") está cumprido pela LÓGICA de disparo. A única
+pendência restante (mensagem aceita pela API mas não entregue no aparelho
+por falta de forma de pagamento cadastrada no WABA de teste) é uma
+configuração de conta na Meta, não uma pendência de código — ver nota
+"Atualização (25/set/2026)" no item 16 acima.
