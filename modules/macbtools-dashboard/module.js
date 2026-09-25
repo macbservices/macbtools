@@ -46,6 +46,10 @@ export default {
       for (const [chave, rotulo] of [['aberto', 'Em atendimento'], ['pendente', 'Aguardando'], ['fechado', 'Fechados']]) {
         const cartao = document.createElement('div');
         cartao.className = 'card dashboard-stat';
+        // `data-fx-tilt`: efeito 3D (inclina pro cursor, brilho de vidro no
+        // hover) do chassis — ver styles/components.css e ui/fx-3d.js no
+        // crm-base-premium. Só o atributo; o resto é genérico da carcaça.
+        cartao.dataset.fxTilt = '';
         const numero = document.createElement('strong');
         numero.textContent = String(contagem[chave]);
         const legenda = document.createElement('span');
