@@ -1,0 +1,156 @@
+# Colocar o macbtools em produção real com a Meta — guia e estado atual
+
+Documento de referência permanente (ao contrário de `docs/retomar-sessao.md`,
+que é descartável e gitignorado). Criado em 25/set/2026, sessão em que o
+dono pediu para "já colocar esse CRM em produção e efetuar disparos reais".
+
+**Número escolhido para produção**: `+55 28 99912-2533` (o mesmo já
+registrado no app MacbTools da Meta, com o modelo `macbtools_confirmacao_pedido_v2`
+já aprovado). Não é o número de teste gratuito da Meta, nem um número novo —
+é o WABA que já existia, reaproveitado.
+
+| Identificador | Valor |
+| --- | --- |
+| App Meta for Developers | `MacbTools`, id `2547630372372964` |
+| Business Manager | `MacbTools`, id `836439382875350` |
+| WABA (conta WhatsApp Business) | `1657683092378811` |
+| Phone Number ID | `1371249659397584` (`+55 28 99912-2533`) |
+| Modelo aprovado | `macbtools_confirmacao_pedido_v2`, `pt_BR`, categoria `UTILITY` |
+| Projeto Firebase real | `macbtools-crm` (Blaze, `southamerica-east1`) |
+| Webhook (deploy real) | `https://webhookreceber-2bsmncxrga-rj.a.run.app` |
+
+## O que já está pronto (feito nesta sessão)
+
+1. **Projeto Firebase real criado**: `macbtools-crm`, Blaze, Firestore Native
+   em São Paulo. Alias `producao` no `.firebaserc` deste repositório.
+2. **Cloud Functions da Cloud API publicadas** (só essas 4, de propósito —
+   ver `docs/retomar-sessao.md` sobre não deployar o resto ainda):
+   `webhookVerificar`, `webhookReceber`, `enviarTextoCloudApi`,
+   `criarConexaoCloudApi`, `atualizarCredenciaisCloudApi`.
+3. **Bug de deploy corrigido**: `functions/filas/fluxo-atendimento.js`
+   importava um arquivo de fora de `functions/` (ver commit "Corrige import
+   que escapava de functions/"), quebrava TODO o codebase no deploy real.
+4. **Bug do cofre corrigido**: `gravarSegredo` (Secret Manager) tentava
+   adicionar uma versão a um segredo que nunca foi criado — `criarConexaoCloudApi`
+   quebraria na primeira conexão nova de um projeto real. `gravarSegredo`
+   agora cria o segredo primeiro, se não existir (idempotente).
+5. **Webhook de status corrigido**: antes só processava mensagens recebidas,
+   nunca `delivered`/`read`/`failed` — ver commit "Webhook: processa status
+   de entrega/leitura".
+6. **Usuário do Sistema criado no Business Manager**: `MacbTools API`
+   (id `61594465304325`), papel `Employee`. Acesso concedido:
+   - Ativo `MacbTools` (WABA `1657683092378811`): permissões "Mensagens" e
+     "Modelos de mensagem (ver e gerenciar)".
+   - App `MacbTools`: papel "Desenvolver app".
+7. **Token de acesso PERMANENTE gerado** (nunca expira, ao contrário do
+   token de teste de 24h usado antes) via esse Usuário do Sistema, com os
+   escopos `whatsapp_business_messaging` + `whatsapp_business_management`.
+   **Verificado contra a API real**: `GET /1371249659397584` devolveu
+   `verified_name: "MacbTools"`, confirmando que funciona. Salvo em
+   `local-preview/.meta-token-producao` nesta máquina (gitignorado, nunca
+   exibido em conversa) — **tratar como senha**: não copiar para chat, e-mail
+   ou qualquer lugar que não seja o Secret Manager do projeto real.
+8. **Token de verificação do webhook definido**: `aea35b132255ba8c194770ebca23b838df295b8f3a85b950`
+   (string aleatória, não é segredo da Meta — só precisa bater com o campo
+   `cloudApiVerifyToken` da conexão no Firestore). Já digitado na tela
+   "Etapa 2. Configuração da produção" do app, campo "Verificar token",
+   junto da URL de callback acima — **ainda não cliquei em "Verificar e
+   salvar"**, porque isso só funciona depois do passo 2 abaixo (o Firestore
+   precisa ter uma conexão com esse token pra `webhookVerificar` aceitar o
+   handshake).
+
+## O que falta — nesta ordem
+
+### 1. Pegar o App Secret (só o dono consegue)
+
+`developers.facebook.com/apps/2547630372372964/settings/basic/` → campo
+"Chave Secreta do Aplicativo" → botão "Mostrar" → a Meta pede a **senha da
+conta** de novo. Claude não digita senha por política de segurança — precisa
+ser o dono clicando e confirmando.
+
+### 2. Criar a conexão no Firestore real + gravar token/App Secret no cofre
+
+Duas formas, nenhuma testada ainda de ponta a ponta contra `macbtools-crm`
+(falta um usuário admin de verdade nesse projeto — ver item 4):
+
+- **Pela tela do sistema** (`Conexões` → "Nova conexão — API Oficial"),
+  assim que existir um login admin em `macbtools-crm` — é a forma normal,
+  chama `criarConexaoCloudApi` sozinha.
+- **Por script direto** (o que as sessões anteriores fizeram pra testar sem
+  precisar de login): rodar de dentro de `functions/`, com
+  `firebase-admin` inicializado pro projeto `macbtools-crm` (precisa de
+  `gcloud auth application-default login` rodado nesta máquina antes —
+  **não fiz isso sozinho, é uma concessão de credencial de longo prazo,
+  perguntar ao dono primeiro**), gravando direto:
+  ```js
+  await db.doc('dados/app/conexoes/PRODUCAO').set({
+    empresaId: '<id de uma empresa real>',
+    nome: 'WhatsApp produção',
+    tipo: 'cloudapi',
+    status: 'conectado',
+    cloudApiPhoneNumberId: '1371249659397584',
+    cloudApiWabaId: '1657683092378811',
+    cloudApiVerifyToken: 'aea35b132255ba8c194770ebca23b838df295b8f3a85b950',
+    criadaEm: FieldValue.serverTimestamp(),
+    atualizadaEm: FieldValue.serverTimestamp(),
+  });
+  await gravarSegredo(segredoTokenConexao('PRODUCAO'), '<token do local-preview/.meta-token-producao>');
+  await gravarSegredo(segredoAppSecretConexao('PRODUCAO'), '<App Secret do passo 1>');
+  ```
+
+### 3. Voltar em developers.facebook.com e clicar "Verificar e salvar"
+
+Só depois do passo 2 — `webhookVerificar` consulta o Firestore procurando
+uma conexão com `cloudApiVerifyToken` igual ao que está no campo da Meta.
+Sem a conexão, a Meta recebe 403 e mostra erro.
+
+### 4. Colocar o app em modo "Ao vivo"
+
+Hoje o app está em **modo de desenvolvimento** (`Modo do aplicativo` no
+topo do painel da Meta). Achado nesta sessão, na própria tela de
+configuração: *"Os apps só poderão receber webhooks de teste enviados do
+Painel de Apps enquanto estiverem no modo de desenvolvimento. Não serão
+fornecidos dados de produção... a menos que o app esteja no modo
+publicado."* — ou seja, **sem isso, o webhook nunca recebe uma mensagem de
+cliente de verdade**, só testes manuais do próprio painel. Botão "Ao vivo"
+fica ao lado de "Identificação do app", no topo de qualquer tela do app.
+
+### 5. Forma de pagamento no WABA
+
+Sem isso, mensagem é aceita pela Graph API mas não é entregue (achado e
+confirmado nesta mesma sessão, comparando com o painel de produção legado —
+ver `docs/decisoes.md` do macbtools, item 16). `Cobrança e pagamentos` →
+`Contas do WhatsApp Business` → linha do WABA `1657683092378811` →
+"Adicionar forma de pagamento". **Só o dono faz isso** (dado financeiro).
+
+### 6. Verificação da empresa (recomendado, não bloqueante no início)
+
+Sem verificar, o WABA fica no limite mais baixo de conversas
+iniciadas-pela-empresa por 24h (a Meta escala isso automaticamente com o
+tempo/qualidade, mas verificar acelera). Conferido nesta sessão:
+`business.facebook.com/settings/security` → seção "Verificação da empresa"
+→ já mostra **"Qualificada para verificação"** → botão "Iniciar
+verificação". Pede documentos legais da empresa — só o dono tem.
+
+### 7. Criar um admin de verdade em `macbtools-crm`
+
+Hoje esse projeto não tem NENHUM usuário — a tela de login não tem quem
+entrar. `functions/equipe/bootstrap-admin.js` (herdado do crm-base-premium,
+ver `docs/decisoes.md` item 1) faz o primeiro login virar admin
+automaticamente — falta publicar o front-end (Hosting) em algum lugar
+apontando pro projeto real e fazer esse primeiro login. Isso é a integração
+completa com o `crm-base-premium` mencionada como pendência em
+`docs/decisoes.md` (ainda não feita — hoje só as Cloud Functions estão
+publicadas, sem tela nenhuma servida a partir do projeto real).
+
+## Resumo do que só o dono pode fazer
+
+Nada disto é Claude "não querer" — é política de segurança (nunca inserir
+senha nem dado financeiro) ou exigência da própria Meta (documento de
+identidade da empresa):
+
+- Ver o App Secret (senha da conta).
+- Adicionar forma de pagamento (dado financeiro).
+- Verificação da empresa (documentos legais).
+- Autorizar `gcloud auth application-default login` nesta máquina, se quiser
+  que eu grave a conexão direto por script em vez de esperar o Hosting.

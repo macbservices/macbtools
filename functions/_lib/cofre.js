@@ -71,11 +71,35 @@ export async function lerSegredo(nome) {
   }
 }
 
+// Cria o segredo (o "recipiente" vazio, sem versão nenhuma dentro) se ainda
+// não existir. Achado num deploy real contra um projeto Firebase de verdade:
+// `criarConexaoCloudApi` chama `gravarSegredo` numa conexão nova, cujo nome
+// de segredo (baseado no id do documento recém-criado) nunca existiu no
+// Secret Manager — `addSecretVersion` sozinho responde `NOT_FOUND` porque só
+// adiciona versão a um segredo que já existe, nunca cria um. Idempotente:
+// `ALREADY_EXISTS` (code 6) é o caminho normal ao trocar o token de uma
+// conexão já existente, não um erro.
+async function garantirSegredoExiste(nome) {
+  try {
+    await cliente.createSecret({
+      parent: `projects/${projeto()}`,
+      secretId: nome,
+      secret: { replication: { automatic: {} } },
+    });
+  } catch (e) {
+    if (e && e.code === 6) return; // ALREADY_EXISTS
+    console.error('COFRE: não consegui criar', nome, e && e.message);
+    throw new Error('Não consegui preparar uma credencial protegida.', { cause: e });
+  }
+}
+
 // Grava uma versão nova E DESLIGA AS ANTERIORES — é o que faz "trocar o
 // token" significar alguma coisa de verdade.
 export async function gravarSegredo(nome, valor) {
   const texto = String(valor || '').trim();
   if (!texto) throw new Error('Valor vazio.');
+
+  await garantirSegredoExiste(nome);
 
   const pai = caminhoDoSegredo(nome);
   const [nova] = await cliente.addSecretVersion({
