@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-macbtools-teste"
+    "default": "demo-macbtools-teste",
+    "producao": "macbtools-crm"
   }
 }

@@ -27,6 +27,11 @@ test/rules/firestore.rules.gerado
 firebase-debug.log
 firestore-debug.log
 
+# Cópia vendorizada de modules/_comum/ dentro de functions/ (gerada por
+# functions/scripts/vendorizar-comum.mjs antes de testar/deployar — a fonte
+# de verdade é modules/_comum/, isto é só um artefato de empacotamento)
+functions/_vendor/
+
 # Config do emulador de preview local descartável (Fase 7+, não é deploy)
 firebase.preview.json
 

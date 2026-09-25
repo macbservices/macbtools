@@ -1,8 +1,15 @@
 {
-  "//": "Config MÍNIMA só pra rodar o emulador do Firestore localmente e testar firestore.rules.fragment (Fase 7). Não é config de deploy — este módulo não integra com uma instância real do crm-base-premium ainda (ver docs/decisoes.md).",
+  "//": "Regras + Functions de verdade (projeto macbtools-crm, ver .firebaserc alias 'producao') pra validar o disparo real com a Meta sem depender do emulador. Ainda NÃO é a integração completa com uma instância real do crm-base-premium (sem Hosting aqui) — ver docs/decisoes.md.",
   "firestore": {
     "rules": "test/rules/firestore.rules.gerado"
   },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run predeploy"]
+    }
+  ],
   "emulators": {
     "firestore": {
       "port": 8090

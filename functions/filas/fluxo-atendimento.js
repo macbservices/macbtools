@@ -8,9 +8,12 @@
 // a conversa anda ou trava, e trava de verdade (cliente digitando e nada
 // acontece) é o tipo de bug que só aparece em produção se não tiver teste.
 
-// Caminho relativo pro `modules/_comum/` (frontend) — mesma pendência de
-// empacotamento entre pacotes já registrada em docs/decisoes.md, item 9.
-import { montarArvore, processarEscolha, textoDoMenu } from '../../modules/_comum/arvore-ura.js';
+// Cópia vendorizada de `modules/_comum/arvore-ura.js` (fonte de verdade,
+// também usada pelo frontend) — o deploy do Firebase Functions só empacota
+// `functions/`, então um `import` que escape dela quebra em produção com
+// ERR_MODULE_NOT_FOUND (achado num deploy real; ver docs/decisoes.md item 9 e
+// functions/scripts/vendorizar-comum.mjs, rodado antes de testar/deployar).
+import { montarArvore, processarEscolha, textoDoMenu } from '../_vendor/_comum/arvore-ura.js';
 
 // `ticket`: precisa de `filaId` (null = ainda não decidido) e `noAtualId`
 // (null = nível 0/raiz da URA da fila já escolhida, ou nível 0 = escolha de
