@@ -528,6 +528,9 @@ podem estar em estágios diferentes).
       ações sensíveis, revisão de logging. App Check/Cloud Armor/backup
       automatizado ficam pendentes por dependerem de um projeto Firebase
       real — ver item 15.
+- [x] Fase 8 — Gestão de empresa (função `criarEmpresa`/`listarEmpresas` e
+      resolução de `empresaId` para o admin, que antes travava em 11
+      módulos por não pertencer a nenhuma empresa)
 
 ### Critério de aceite completo da Fase 1 — cumprido (atualizado 25/set/2026)
 
