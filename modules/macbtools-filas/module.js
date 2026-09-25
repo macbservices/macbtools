@@ -113,7 +113,7 @@ export default {
       );
       conteudo.appendChild(botaoAdicionar);
 
-      const modal = servicos.ui.modal(`Menu (URA) — ${fila.nome}`, conteudo);
+      servicos.ui.modal(`Menu (URA) — ${fila.nome}`, conteudo);
 
       const opcoes = await servicos.db.listarOnde('opcoes-ura', 'filaId', [fila.id]);
       desenharArvore(opcoes);
