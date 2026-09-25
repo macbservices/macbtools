@@ -8,7 +8,7 @@
 // verificação, POST é a entrega de eventos (mensagem nova, status).
 
 import { onRequest } from 'firebase-functions/v2/https';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { assinaturaValida } from './assinatura.js';
 import { lerSegredo, segredoAppSecretConexao, segredoTokenConexao } from '../_lib/cofre.js';
 import { processarMensagemDeTextoRecebida } from '../_lib/mensageria.js';
@@ -41,6 +41,26 @@ export function extrairMensagensDeTexto(corpo) {
       texto: m.text?.body || '',
       timestamp: Number(m.timestamp),
     }));
+}
+
+// Códigos de `ack` já usados pelo restante do sistema (mesma convenção do
+// Baileys/wbotMessageListener no backend legado): -1 erro/falhou, 0 pendente
+// (valor gravado no envio, antes de qualquer confirmação), 1 enviado ao
+// servidor da Meta, 2 entregue no aparelho, 3 lido.
+const ACK_POR_STATUS_META = { sent: 1, delivered: 2, read: 3, failed: -1 };
+
+export function extrairStatusDeMensagens(corpo) {
+  const valor = corpo?.entry?.[0]?.changes?.[0]?.value;
+  const statuses = valor?.statuses || [];
+
+  return statuses
+    .map(s => ({
+      waMessageId: s.id,
+      ack: ACK_POR_STATUS_META[s.status],
+    }))
+    // status que a Meta manda e este código ainda não conhece (ex.: "deleted")
+    // não deve travar o webhook nem sobrescrever o ack atual com undefined.
+    .filter(s => s.waMessageId && s.ack !== undefined);
 }
 
 // ===========================================================================
@@ -81,8 +101,10 @@ export const webhookReceber = onRequest(async (req, res) => {
   try {
     const phoneNumberId = extrairPhoneNumberId(req.body);
     if (!phoneNumberId) {
-      // provavelmente um evento de status (entregue/lido), não de mensagem
-      // nova — mesmo comportamento do controller atual.
+      // payload sem metadata reconhecível (nem mensagem nem status) — a
+      // documentação da Meta garante metadata.phone_number_id tanto em
+      // `messages` quanto em `statuses`, então isto só deve acontecer com
+      // um formato inesperado; devolve 200 pra não entrar em loop de retry.
       res.sendStatus(200);
       return;
     }
@@ -113,6 +135,16 @@ export const webhookReceber = onRequest(async (req, res) => {
       console.warn(`WEBHOOK: assinatura inválida para a conexão ${conexaoDoc.id}`);
       res.sendStatus(401);
       return;
+    }
+
+    const statusDeMensagens = extrairStatusDeMensagens(req.body);
+    for (const evento of statusDeMensagens) {
+      // merge: true porque o doc já existe (criado no envio, em
+      // enviar-texto.js) — isto só atualiza o ack, nunca recria a mensagem.
+      // eslint-disable-next-line no-await-in-loop
+      await db
+        .doc(`dados/app/mensagens/${evento.waMessageId}`)
+        .set({ ack: evento.ack, atualizadaEm: FieldValue.serverTimestamp() }, { merge: true });
     }
 
     const mensagens = extrairMensagensDeTexto(req.body);

@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { extrairPhoneNumberId, extrairMensagensDeTexto } from '../whatsapp-cloud/webhook.js';
+import {
+  extrairPhoneNumberId,
+  extrairMensagensDeTexto,
+  extrairStatusDeMensagens,
+} from '../whatsapp-cloud/webhook.js';
 
 // Payload no formato documentado pela Meta:
 // https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/payload-examples
@@ -59,4 +63,46 @@ test('extrairMensagensDeTexto ignora mensagens que não são de texto (imagem/á
 test('extrairMensagensDeTexto devolve lista vazia sem quebrar num payload de status', () => {
   const msgs = extrairMensagensDeTexto({ entry: [{ changes: [{ value: { statuses: [] } }] }] });
   assert.deepEqual(msgs, []);
+});
+
+// Payload no formato documentado pela Meta:
+// https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/payload-examples#status--object
+function payloadComStatus(status, { id = 'wamid.ABC123' } = {}) {
+  return {
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              metadata: { phone_number_id: '1234567890' },
+              statuses: [{ id, status, timestamp: '1700000000' }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+test('extrairStatusDeMensagens mapeia sent/delivered/read/failed pro ack já usado no sistema', () => {
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('sent')), [
+    { waMessageId: 'wamid.ABC123', ack: 1 },
+  ]);
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('delivered')), [
+    { waMessageId: 'wamid.ABC123', ack: 2 },
+  ]);
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('read')), [
+    { waMessageId: 'wamid.ABC123', ack: 3 },
+  ]);
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('failed')), [
+    { waMessageId: 'wamid.ABC123', ack: -1 },
+  ]);
+});
+
+test('extrairStatusDeMensagens ignora status desconhecido em vez de gravar ack undefined', () => {
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('deleted')), []);
+});
+
+test('extrairStatusDeMensagens devolve lista vazia sem quebrar num payload de mensagem', () => {
+  assert.deepEqual(extrairStatusDeMensagens(payloadComMensagem()), []);
 });
