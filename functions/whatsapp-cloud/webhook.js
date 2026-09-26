@@ -4,8 +4,10 @@
 // como Cloud Function v2 `onRequest` (função HTTP pública — a Meta chama
 // isto direto, sem passar pelo `onCall`/SDK do cliente).
 //
-// Duas rotas no mesmo endpoint, como o Express atual: GET é o handshake de
-// verificação, POST é a entrega de eventos (mensagem nova, status).
+// Uma única function pros dois métodos (GET verifica, POST recebe) — é a
+// MESMA URL que vai no campo "URL de callback" do painel da Meta; ver o
+// comentário mais abaixo, junto de `webhookReceber`, sobre o bug real que
+// isso corrigiu.
 
 import { onRequest } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -64,40 +66,50 @@ export function extrairStatusDeMensagens(corpo) {
 }
 
 // ===========================================================================
-// GET — handshake de verificação
+// GET (verificação) e POST (recepção) — MESMO endpoint, porque é isso que a
+// Meta espera: um único "URL de callback" cadastrado no painel dela, chamado
+// com GET na hora de verificar e com POST em todo evento depois.
 // ===========================================================================
-
-export const webhookVerificar = onRequest(async (req, res) => {
-  const modo = req.query['hub.mode'];
-  const token = req.query['hub.verify_token'];
-  const challenge = req.query['hub.challenge'];
-
-  if (modo !== 'subscribe') {
-    res.sendStatus(403);
-    return;
-  }
-
-  const db = getFirestore();
-  const busca = await db
-    .collection('dados/app/conexoes')
-    .where('tipo', '==', 'cloudapi')
-    .where('cloudApiVerifyToken', '==', token)
-    .limit(1)
-    .get();
-
-  if (busca.empty) {
-    res.sendStatus(403);
-    return;
-  }
-
-  res.status(200).send(challenge);
-});
-
-// ===========================================================================
-// POST — recepção de mensagens
-// ===========================================================================
-
+//
+// ⚠️ Achado em produção (26/set/2026): a versão anterior deste arquivo tinha
+// GET e POST como DUAS functions exportadas separadas (`webhookVerificar` +
+// `webhookReceber`) — o comentário no topo do arquivo já dizia "duas rotas
+// no MESMO endpoint", mas cada `onRequest` vira um serviço Cloud Run PRÓPRIO,
+// com sua PRÓPRIA URL. Resultado: não existe (nem nunca existiu) uma URL
+// única que sirva as duas — o clique em "Verificar e salvar" no painel da
+// Meta falhava sempre, silenciosamente, não importa qual das duas URLs
+// fosse colada lá. Unificado num `onRequest` só, que decide pelo método
+// (`req.method`), exatamente como o controller Express original
+// (`CloudApiWebhookController.ts`) já fazia com uma rota por método no MESMO
+// caminho.
 export const webhookReceber = onRequest(async (req, res) => {
+  if (req.method === 'GET') {
+    const modo = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
+
+    if (modo !== 'subscribe') {
+      res.sendStatus(403);
+      return;
+    }
+
+    const db = getFirestore();
+    const busca = await db
+      .collection('dados/app/conexoes')
+      .where('tipo', '==', 'cloudapi')
+      .where('cloudApiVerifyToken', '==', token)
+      .limit(1)
+      .get();
+
+    if (busca.empty) {
+      res.sendStatus(403);
+      return;
+    }
+
+    res.status(200).send(challenge);
+    return;
+  }
+
   try {
     const phoneNumberId = extrairPhoneNumberId(req.body);
     if (!phoneNumberId) {
