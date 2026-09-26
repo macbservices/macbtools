@@ -249,6 +249,77 @@ modelos reais da Meta (`macbtools_confirmacao_pedido_v2`, aprovado, e o
 function nova dessas que usa `cofre.js` dor "internal" e o IAM do Cloud Run
 já estiver certo, é aqui que se olha primeiro** — não só `run.invoker`.
 
+## Mensagem de campanha aceita pela Meta, mas nunca chega no celular (26/set/2026)
+
+Achado depois do disparo real de campanha (com modelo aprovado + variáveis
+de corpo, já corrigido — ver `docs/decisoes.md`, Fase 4): a Graph API
+aceitava o envio (`status: "enviado"`, sem erro nenhum, `wamid` de verdade
+devolvido), mas a mensagem nunca chegava no WhatsApp do destinatário.
+Investigado a fundo, comparando com o código-fonte original
+(`github.com/macbservices/macbtools` e `macbtools-installer`, o dono
+forneceu os links) — o código de envio bate exatamente com o original
+(o nosso é até mais completo, já que o original nunca suportou variável de
+corpo). **Não é bug de código.**
+
+### Achado 1, corrigido: `subscribed_apps` da WABA estava vazio
+
+`GET /{waba-id}/subscribed_apps` devolvia `{"data": []}` — nenhum app
+inscrito pra receber eventos dessa WABA. Corrigido com
+`POST /{waba-id}/subscribed_apps` (usando o token permanente já salvo).
+Sozinho isso não bastava: mesmo depois de corrigido, dois envios de teste
+seguidos continuaram sem gerar NENHUM evento no webhook — nem um "sent".
+
+### Achado 2, corrigido — o bug real: GET e POST em Cloud Functions separadas
+
+A Meta exige **uma única URL de callback**, chamada com `GET` na hora de
+verificar (handshake `hub.challenge`) e com `POST` em todo evento depois.
+O código deste projeto tinha `webhookVerificar` (GET) e `webhookReceber`
+(POST) como **duas Cloud Functions `onRequest` exportadas separadamente**
+— cada `onRequest` vira um serviço Cloud Run PRÓPRIO, com sua PRÓPRIA URL.
+O comentário no topo do arquivo já dizia "duas rotas no MESMO endpoint",
+mas a implementação nunca bateu com isso — não existe, e nunca existiu,
+uma URL que sirva as duas metades do handshake. Por isso o "Verificar e
+salvar" no painel da Meta **sempre falhou**, silenciosamente, em toda
+tentativa anterior (documentada mais abaixo como "ainda não cliquei" —
+na real, quando finalmente foi clicado, falhou).
+
+**Corrigido**: unificado num `onRequest` só (mantém o nome/URL de
+`webhookReceber`), que decide pelo método — GET faz o handshake, POST
+processa mensagem/status. `webhookVerificar` foi apagado
+(`firebase functions:delete`). Com isso, o "Verificar e salvar" funcionou
+de primeira, e o campo `messages` foi inscrito na tela de Webhooks.
+
+### ⚠️ Achado à parte, importante pra não confundir de novo: existem DOIS apps Meta distintos
+
+Ao tentar fazer esse clique, o navegador estava logado numa conta Facebook
+que só tem acesso a um app chamado **`MacbTools_OFC`** (id
+`1394478018682254`, Business Manager `28147698514885163`) — um app
+**completamente diferente** do nosso (`MacbTools`, id `2547630372372964`,
+Business Manager `836439382875350`). `MacbTools_OFC` é o app do **painel
+de produção legado** (`macbtools.macbpanel.com.br`) — seu webhook já
+aponta pra `https://api-macbtools.macbpanel.com.br/whatsapp-cloud/webhook`,
+configurado e funcionando, **não mexemos nele**. São dois Business
+Manager diferentes, dois apps diferentes, presumivelmente dois
+WABAs/números diferentes — o painel legado NÃO compartilha infraestrutura
+Meta nenhuma com este projeto nunca, além de ambos se chamarem
+"MacbTools". Confirmar sempre pelo `business_id` na URL antes de mexer em
+qualquer configuração no painel da Meta.
+
+### Ainda em aberto: a mensagem chega no celular agora?
+
+Os dois achados acima explicam por que tínhamos ZERO visibilidade sobre o
+que acontecia depois do envio (nenhum status nunca chegava) — mas não
+necessariamente explicam, sozinhos, a mensagem não chegar no celular
+(webhook e entrega real são sistemas independentes na Meta). A causa mais
+provável pra "aceito pela API mas nunca entregue" continua sendo a mesma
+já registrada mais abaixo (forma de pagamento da WABA) — só o dono
+consegue confirmar isso em `business.facebook.com`. Com o webhook
+finalmente funcionando, o próximo teste real já mostra a resposta: se a
+Meta chamar `webhookReceber` com um evento de status (mesmo que
+`failed`), o problema é outra coisa; se continuar em silêncio total
+mesmo com tudo isso corrigido, o problema é o envio em si (pagamento,
+verificação, ou o próprio número).
+
 ## Resumo do que só o dono pode fazer
 
 Nada disto é Claude "não querer" — é política de segurança (nunca inserir
