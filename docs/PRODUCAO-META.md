@@ -143,6 +143,29 @@ completa com o `crm-base-premium` mencionada como pendência em
 `docs/decisoes.md` (ainda não feita — hoje só as Cloud Functions estão
 publicadas, sem tela nenhuma servida a partir do projeto real).
 
+## Achado depois do primeiro login real (25/set/2026)
+
+Login funcionou (Google + `bootstrapAdmin`, publicado num codebase `chassis`
+separado do `default` — ver commit "Publica as functions do chassis" no
+crm-base-premium). Mas criar a conexão em Conexões voltava erro genérico
+"internal".
+
+**Causa**: `criarConexaoCloudApi`, `enviarTextoCloudApi`, `webhookReceber` e
+`webhookVerificar` foram publicadas sem a permissão pública de invocação do
+Cloud Run (`allUsers` / `roles/run.invoker`) — o Firebase normalmente
+configura isso sozinho ao publicar uma function `onCall`/`onRequest`, mas
+falhou silenciosamente pra essas 4 (outras publicadas nos mesmos deploys,
+como `bootstrapAdmin` e `atualizarCredenciaisCloudApi`, ficaram certas — não
+foi um problema sistemático, só flakiness do deploy). Sem essa permissão a
+chamada nem chega a rodar o código (zero logs), e o SDK do Firebase devolve
+só "internal".
+
+**Corrigido** com `gcloud run services add-iam-policy-binding <servico>
+--region=southamerica-east1 --member=allUsers --role=roles/run.invoker` nas
+4. Se uma function nova publicada no futuro der "internal" sem log nenhum,
+confira isso primeiro: `gcloud run services get-iam-policy <servico> --project=macbtools-crm --region=southamerica-east1`
+— se vier `{}` vazio, é essa a causa.
+
 ## Resumo do que só o dono pode fazer
 
 Nada disto é Claude "não querer" — é política de segurança (nunca inserir
