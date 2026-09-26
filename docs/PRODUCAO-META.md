@@ -166,6 +166,29 @@ só "internal".
 confira isso primeiro: `gcloud run services get-iam-policy <servico> --project=macbtools-crm --region=southamerica-east1`
 — se vier `{}` vazio, é essa a causa.
 
+## Todas as functions do macbtools publicadas (25/set/2026)
+
+Só tinham ido as 5 da Cloud API. Faltavam `criarEmpresa`/`listarEmpresas`
+(sem elas, "Nova conexão" travava com "internal" — a causa real era a
+chamada a `listarEmpresas`, que nem existia, não a conexão em si) e todas as
+outras 30 (filas, tags, respostas rápidas, agendamentos, campanhas, IA,
+anúncios, ajuda, arquivos, chat interno, financeiro). Publicadas todas
+agora, todas com a permissão pública certa (conferido em massa — só
+`despacharAgendamentosDevidos`, `despacharCampanhas` (agendadas, rodam pelo
+Cloud Scheduler, não pelo navegador) e `exportarContasDeLogin` (backup)
+ficam sem `allUsers`, de propósito).
+
+⚠️ **NÃO publicadas, de propósito**: `bootstrapAdmin`, `criarUsuario`,
+`atualizarUsuario`, `removerUsuario`, `listarUsuarios` do macbtools — essas
+5 têm o MESMO NOME das que já foram publicadas a partir do codebase
+`chassis` do crm-base-premium (são a versão genérica, sem `empresaId`, que
+já fez o primeiro login/admin funcionar). Publicar as do macbtools por cima
+substituiria as que já estão no ar, no mesmo nome de serviço Cloud Run —
+sem separação de codebase possível aqui porque são o MESMO nome de função.
+**Pendência registrada**: decidir qual versão fica de vez (a do macbtools
+tem `empresaId`, mais alinhada ao resto do sistema) e migrar sem quebrar o
+admin que já existe — não é hoje, mid-produção, sem replanejar antes.
+
 ## Resumo do que só o dono pode fazer
 
 Nada disto é Claude "não querer" — é política de segurança (nunca inserir
