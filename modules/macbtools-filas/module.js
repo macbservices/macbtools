@@ -72,7 +72,7 @@ export default {
       if (!confirma) return;
       try {
         await servicos.servidor('removerFila', { filaId: fila.id });
-        servicos.avisar('sucesso', 'Fila removida.');
+        servicos.avisar('ok', 'Fila removida.');
       } catch (err) {
         servicos.avisar('erro', err?.message || 'Não consegui remover a fila.');
       }
@@ -89,7 +89,7 @@ export default {
             const empresaId = await empresaIdAtiva(servicos);
             await servicos.servidor('criarFila', { empresaId, ...dados });
             modal.fechar();
-            servicos.avisar('sucesso', 'Fila criada.');
+            servicos.avisar('ok', 'Fila criada.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a fila.');
           }

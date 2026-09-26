@@ -89,7 +89,7 @@ export default {
             urlArquivo,
             tipoMidia: arquivo.type.startsWith('image/') ? 'imagem' : 'documento',
           });
-          servicos.avisar('sucesso', 'Arquivo enviado.');
+          servicos.avisar('ok', 'Arquivo enviado.');
         } catch (err) {
           servicos.avisar('erro', err?.message || 'Não consegui enviar o arquivo.');
         }

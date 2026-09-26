@@ -110,7 +110,7 @@ export default {
               enviarEm: enviarEmMs,
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Agendamento criado.');
+            servicos.avisar('ok', 'Agendamento criado.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui agendar.');
           }

@@ -144,7 +144,7 @@ export default {
               empresaId: dados.empresaId || undefined,
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Pessoa cadastrada.');
+            servicos.avisar('ok', 'Pessoa cadastrada.');
             await carregarEDesenhar();
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui cadastrar.');

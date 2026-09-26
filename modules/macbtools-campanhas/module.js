@@ -134,7 +134,7 @@ export default {
               programadaPara: new Date(dados.programadaPara).getTime(),
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Campanha criada.');
+            servicos.avisar('ok', 'Campanha criada.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a campanha.');
           }
@@ -219,7 +219,7 @@ export default {
         const contatos = parsearLinhas(area.value);
         try {
           const resultado = await servicos.servidor('importarContatosNaLista', { listaId: l.id, contatos });
-          servicos.avisar('sucesso', `${resultado.importados} importados, ${resultado.descartados} descartados.`);
+          servicos.avisar('ok', `${resultado.importados} importados, ${resultado.descartados} descartados.`);
           modal.fechar();
         } catch (err) {
           servicos.avisar('erro', err?.message || 'Não consegui importar.');

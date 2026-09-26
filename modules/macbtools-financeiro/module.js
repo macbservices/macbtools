@@ -96,7 +96,7 @@ export default {
               proximoVencimento: new Date(dados.proximoVencimento).getTime(),
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Fatura marcada como paga, acesso liberado.');
+            servicos.avisar('ok', 'Fatura marcada como paga, acesso liberado.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui atualizar.');
           }

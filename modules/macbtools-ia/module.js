@@ -107,7 +107,7 @@ export default {
             const empresaId = await empresaIdAtiva(servicos);
             await servicos.servidor('criarPrompt', { empresaId, ...dados });
             modal.fechar();
-            servicos.avisar('sucesso', 'Prompt criado.');
+            servicos.avisar('ok', 'Prompt criado.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar o prompt.');
           }
@@ -124,7 +124,7 @@ export default {
           try {
             await servicos.servidor('atualizarChaveDoPrompt', { promptId: p.id, apiKey: dados.apiKey });
             modal.fechar();
-            servicos.avisar('sucesso', 'Chave atualizada — já vale na próxima mensagem.');
+            servicos.avisar('ok', 'Chave atualizada — já vale na próxima mensagem.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui trocar a chave.');
           }
