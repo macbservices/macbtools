@@ -8,14 +8,31 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { assertGestorDaEmpresa } from '../_lib/auth.js';
 
+// Faixa de tamanho de um número internacional de verdade (E.164: até 15
+// dígitos no total, contando o código do país) — qualquer coisa fora disso
+// não é WhatsApp válido nenhum, é lixo de importação (um CPF colado na
+// coluna errada, um código postal, texto sem separador). Mínimo de 8 cobre
+// os países com número mais curto sem abrir demais pra aceitar besteira.
+const MINIMO_DE_DIGITOS = 8;
+const MAXIMO_DE_DIGITOS = 15;
+
 // Pura: normaliza um número de telefone pro formato que a Graph API espera
-// (internacional, só dígitos, sem "+"). Testável sem Firebase, e é a MESMA
-// regra usada tanto ao importar uma lista quanto ao validar um número
-// avulso — divergir as duas seria o tipo de bug que só aparece quando uma
-// campanha falha silenciosamente pra metade dos números.
+// (internacional, só dígitos, sem "+") E valida que o tamanho é plausível
+// pra um WhatsApp de verdade. Testável sem Firebase, e é a MESMA regra usada
+// tanto ao importar uma lista quanto ao validar um número avulso — divergir
+// as duas seria o tipo de bug que só aparece quando uma campanha falha
+// silenciosamente pra metade dos números.
+//
+// ⚠️ Achado em produção: antes só descartava string vazia (aceitava
+// QUALQUER quantidade de dígitos) — uma campanha então tentava disparar pra
+// número claramente inválido (curto demais, comprido demais), e a Meta
+// rejeitava o envio na hora H, gastando um item do lote sem avisar durante
+// a importação. Validar aqui, na entrada, é o que evita "não faz disparo
+// pra número inválido" virar "descobre que era inválido só quando falhou".
 export function normalizarNumero(bruto) {
   const soDigitos = String(bruto || '').replace(/\D/g, '');
-  return soDigitos || null;
+  if (soDigitos.length < MINIMO_DE_DIGITOS || soDigitos.length > MAXIMO_DE_DIGITOS) return null;
+  return soDigitos;
 }
 
 export const criarListaDeContatos = onCall(async request => {

@@ -166,6 +166,10 @@ export default {
       const blocoTexto = document.createElement('div');
       const campoMensagem = criarCampoTextarea('Mensagem');
       blocoTexto.appendChild(campoMensagem.wrapper);
+      const dicaVariaveis = document.createElement('p');
+      dicaVariaveis.className = 'gami-explica';
+      dicaVariaveis.textContent = 'Pode usar {nome} e {numero} pra personalizar a mensagem por contato.';
+      blocoTexto.appendChild(dicaVariaveis);
       form.appendChild(blocoTexto);
 
       const blocoModelo = document.createElement('div');
@@ -186,6 +190,8 @@ export default {
       campoImagem.accept = 'image/*';
       campoImagem.hidden = true;
       blocoModelo.appendChild(campoImagem);
+      const blocoVariaveis = document.createElement('div');
+      blocoModelo.appendChild(blocoVariaveis);
       form.appendChild(blocoModelo);
 
       const campoData = servicos.ui.campo('Disparar em', 'datetime-local');
@@ -231,13 +237,32 @@ export default {
         }
       }
 
+      let camposDeVariavel = [];
+
       function atualizarModeloEscolhido() {
         const [nome, idioma] = (campoModelo.select.value || '').split('|');
         const modelo = modelosDaConexao.find(m => m.name === nome && m.language === idioma);
+
         const exigeImagem = !!modelo && (modelo.components || []).some(c => c.type === 'HEADER' && c.format === 'IMAGE');
         avisoImagem.hidden = !exigeImagem;
         campoImagem.hidden = !exigeImagem;
         campoImagem.required = exigeImagem;
+
+        servicos.ui.limpar(blocoVariaveis);
+        camposDeVariavel = [];
+        const corpo = modelo && (modelo.components || []).find(c => c.type === 'BODY');
+        const quantidade = corpo?.text ? new Set(corpo.text.match(/\{\{\d+\}\}/g) || []).size : 0;
+        if (quantidade) {
+          const explica = document.createElement('p');
+          explica.className = 'gami-explica';
+          explica.textContent = `Esse modelo tem ${quantidade} variável(is) no corpo — preencha um valor pra cada uma. Pode usar {nome} e {numero} pra personalizar por contato.`;
+          blocoVariaveis.appendChild(explica);
+          for (let i = 1; i <= quantidade; i += 1) {
+            const campo = servicos.ui.campo(`Variável {{${i}}}`);
+            blocoVariaveis.appendChild(campo.wrapper);
+            camposDeVariavel.push(campo.input);
+          }
+        }
       }
 
       campoTipoDisparo.select.addEventListener('change', atualizarVisibilidade);
@@ -270,6 +295,7 @@ export default {
             mensagem: tipoDisparo === 'texto' ? campoMensagem.textarea.value : undefined,
             templateName: tipoDisparo === 'modelo' ? templateName : undefined,
             templateLanguage: tipoDisparo === 'modelo' ? templateLanguage : undefined,
+            templateBodyParams: tipoDisparo === 'modelo' ? camposDeVariavel.map(i => i.value) : undefined,
             imagemBase64,
             imagemMimeType,
             programadaPara: new Date(campoData.input.value).getTime(),

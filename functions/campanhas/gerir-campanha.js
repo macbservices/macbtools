@@ -6,7 +6,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { assertGestorDaEmpresa } from '../_lib/auth.js';
 import { lerSegredo, segredoTokenConexao } from '../_lib/cofre.js';
-import { chamarGraphApiListarModelos } from '../whatsapp-cloud/gerir-modelo.js';
+import { chamarGraphApiListarModelos, contarVariaveisDoModeloAprovado } from '../whatsapp-cloud/gerir-modelo.js';
 import { chamarGraphApiUploadDeMidia } from '../whatsapp-cloud/enviar-modelo.js';
 
 const TIPOS_DE_DISPARO_VALIDOS = ['texto', 'modelo'];
@@ -53,6 +53,29 @@ export function modeloExigeImagemNoCabecalho(modelos, nome, idioma) {
   return cabecalho?.format === 'IMAGE';
 }
 
+// Pura: confere se os valores de variável mandados pelo navegador batem
+// exatamente com o que o CORPO do modelo aprovado exige — nem a mais, nem a
+// menos, e nenhum vazio (mesmo achado de `modeloExigeImagemNoCabecalho`: a
+// Meta rejeita o envio inteiro se a contagem não bater, então a checagem
+// autoritativa é aqui, contra o que a Meta devolveu, não só contra o que o
+// navegador acha que precisa).
+export function validarParametrosDoCorpo(quantidadeExigida, templateBodyParams) {
+  if (!quantidadeExigida) return [];
+  const erros = [];
+  if (!Array.isArray(templateBodyParams) || templateBodyParams.length !== quantidadeExigida) {
+    erros.push(
+      `esse modelo exige exatamente ${quantidadeExigida} valor(es) de variável — ${
+        Array.isArray(templateBodyParams) ? templateBodyParams.length : 0
+      } foi(ram) enviado(s)`,
+    );
+    return erros;
+  }
+  if (templateBodyParams.some(v => !v || !String(v).trim())) {
+    erros.push('nenhum valor de variável pode ficar vazio');
+  }
+  return erros;
+}
+
 export const criarCampanha = onCall(async request => {
   const {
     empresaId,
@@ -63,6 +86,7 @@ export const criarCampanha = onCall(async request => {
     mensagem,
     templateName,
     templateLanguage,
+    templateBodyParams,
     imagemBase64,
     imagemMimeType,
     programadaPara,
@@ -79,6 +103,7 @@ export const criarCampanha = onCall(async request => {
 
   const db = getFirestore();
   let headerMediaId = null;
+  let quantidadeDeVariaveis = 0;
 
   if (tipo === 'modelo') {
     const conexaoSnap = await db.doc(`dados/app/conexoes/${conexaoId}`).get();
@@ -100,6 +125,10 @@ export const criarCampanha = onCall(async request => {
     } catch (e) {
       throw new HttpsError('internal', e.message || 'Falha ao consultar os modelos na Meta.');
     }
+
+    quantidadeDeVariaveis = contarVariaveisDoModeloAprovado(modelos, templateName, templateLanguage) || 0;
+    const errosDeParametro = validarParametrosDoCorpo(quantidadeDeVariaveis, templateBodyParams);
+    if (errosDeParametro.length) throw new HttpsError('invalid-argument', errosDeParametro.join('; '));
 
     const exigeImagem = modeloExigeImagemNoCabecalho(modelos, templateName, templateLanguage);
     if (exigeImagem && !imagemBase64) {
@@ -130,7 +159,15 @@ export const criarCampanha = onCall(async request => {
     tipoDisparo: tipo,
     ...(tipo === 'texto'
       ? { mensagem: mensagem.trim() }
-      : { templateName, templateLanguage, headerMediaId }),
+      : {
+          templateName,
+          templateLanguage,
+          headerMediaId,
+          // Cada valor pode conter `{nome}`/`{numero}` — resolvido por
+          // contato ao "explodir" a campanha na lista, não aqui (ver
+          // `resolverVariaveisDoContato` em pipeline.js).
+          templateBodyParams: quantidadeDeVariaveis ? templateBodyParams : [],
+        }),
     programadaPara: Timestamp.fromMillis(programadaParaMs),
     status: 'programada',
     totalDeEnvios: 0,

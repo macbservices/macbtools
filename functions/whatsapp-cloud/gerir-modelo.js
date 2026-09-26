@@ -103,6 +103,27 @@ export async function chamarGraphApiCriarModelo(
   return dados; // { id, status: 'PENDING', category }
 }
 
+// Pura: quantas variáveis {{1}}, {{2}}... o CORPO de um modelo JÁ APROVADO
+// usa — diferente de `contarVariaveis` acima (que olha o texto digitado na
+// hora de CRIAR um modelo), esta olha `components` do jeito que a própria
+// Meta devolve em `listarModelosDeMensagem`. `null` quando o modelo nem foi
+// achado na lista (mesma convenção de `modeloExigeImagemNoCabecalho` em
+// campanhas/gerir-campanha.js).
+//
+// ⚠️ Achado em produção: campanha por modelo aprovado com variável no corpo
+// (`macbtools_confirmacao_pedido_v2`, "Olá {{1}}, seu pedido {{2}}...")
+// falhava toda — a Meta rejeita o envio inteiro com `(#132000) Number of
+// parameters does not match the expected number of params` quando o corpo
+// tem variável e o envio não manda o componente `body` com um parâmetro pra
+// cada uma. Esta contagem é o que permite exigir do navegador exatamente o
+// número certo de valores antes de aceitar a campanha.
+export function contarVariaveisDoModeloAprovado(modelos, nome, idioma) {
+  const modelo = (modelos || []).find(m => m.name === nome && m.language === idioma);
+  if (!modelo) return null;
+  const corpo = (modelo.components || []).find(c => c.type === 'BODY');
+  return contarVariaveis(corpo?.text);
+}
+
 export async function chamarGraphApiListarModelos({ wabaId, token }, fetchImpl = fetch) {
   const url = `https://graph.facebook.com/${VERSAO_GRAPH_API}/${wabaId}/message_templates?fields=name,status,category,language,components,rejected_reason&limit=100`;
 

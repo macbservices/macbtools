@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import {
   normalizarNomeDeModelo,
   contarVariaveis,
+  contarVariaveisDoModeloAprovado,
   validarModelo,
   montarRequisicaoDeModelo,
   chamarGraphApiCriarModelo,
@@ -25,6 +26,34 @@ test('contarVariaveis conta {{1}}, {{2}}... únicas no corpo', () => {
   assert.equal(contarVariaveis('Sem variável nenhuma'), 0);
   assert.equal(contarVariaveis('{{1}} repetida {{1}} de novo'), 1);
   assert.equal(contarVariaveis(''), 0);
+});
+
+const MODELOS_APROVADOS = [
+  {
+    name: 'macbtools_confirmacao_pedido_v2',
+    language: 'pt_BR',
+    components: [{ type: 'BODY', text: 'Olá {{1}}, seu pedido {{2}} foi confirmado.' }],
+  },
+  {
+    name: 'hello_world',
+    language: 'en_US',
+    components: [
+      { type: 'HEADER', format: 'TEXT', text: 'Hello World' },
+      { type: 'BODY', text: 'Welcome and congratulations!!' },
+    ],
+  },
+];
+
+test('contarVariaveisDoModeloAprovado conta as variáveis do BODY de um modelo já aprovado', () => {
+  assert.equal(contarVariaveisDoModeloAprovado(MODELOS_APROVADOS, 'macbtools_confirmacao_pedido_v2', 'pt_BR'), 2);
+});
+
+test('contarVariaveisDoModeloAprovado devolve 0 quando o BODY não tem variável', () => {
+  assert.equal(contarVariaveisDoModeloAprovado(MODELOS_APROVADOS, 'hello_world', 'en_US'), 0);
+});
+
+test('contarVariaveisDoModeloAprovado devolve null quando o modelo não é achado na lista', () => {
+  assert.equal(contarVariaveisDoModeloAprovado(MODELOS_APROVADOS, 'nao_existe', 'pt_BR'), null);
 });
 
 test('validarModelo aceita categoria/idioma/corpo válidos sem variável', () => {

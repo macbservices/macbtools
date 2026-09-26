@@ -38,6 +38,53 @@ test('montarRequisicaoDeModelo inclui o componente de cabeçalho quando há imag
   ]);
 });
 
+test('montarRequisicaoDeModelo inclui o componente de corpo quando há variáveis', () => {
+  const { corpo } = montarRequisicaoDeModelo({
+    phoneNumberId: '111222333',
+    para: '5511999999999',
+    templateName: 'macbtools_confirmacao_pedido_v2',
+    templateLanguage: 'pt_BR',
+    bodyParams: ['Maria', '12345'],
+  });
+
+  assert.deepEqual(corpo.template.components, [
+    {
+      type: 'body',
+      parameters: [
+        { type: 'text', text: 'Maria' },
+        { type: 'text', text: '12345' },
+      ],
+    },
+  ]);
+});
+
+test('montarRequisicaoDeModelo inclui cabeçalho E corpo juntos, na ordem certa', () => {
+  const { corpo } = montarRequisicaoDeModelo({
+    phoneNumberId: '111222333',
+    para: '5511999999999',
+    templateName: 'macbtools',
+    templateLanguage: 'pt_BR',
+    headerImageId: 'media-id-999',
+    bodyParams: ['Maria'],
+  });
+
+  assert.deepEqual(corpo.template.components, [
+    { type: 'header', parameters: [{ type: 'image', image: { id: 'media-id-999' } }] },
+    { type: 'body', parameters: [{ type: 'text', text: 'Maria' }] },
+  ]);
+});
+
+test('montarRequisicaoDeModelo não inclui "components" quando não há cabeçalho nem variável', () => {
+  const { corpo } = montarRequisicaoDeModelo({
+    phoneNumberId: '111222333',
+    para: '5511999999999',
+    templateName: 'teste_criador_modelos',
+    templateLanguage: 'pt_BR',
+  });
+
+  assert.equal(corpo.template.components, undefined);
+});
+
 test('chamarGraphApiEnviarModelo manda Bearer token e devolve o id da mensagem', async () => {
   let requisicaoCapturada;
   const fetchFalso = async (url, opcoes) => {

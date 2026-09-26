@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { validarCampanha, modeloExigeImagemNoCabecalho } from '../campanhas/gerir-campanha.js';
+import { validarCampanha, modeloExigeImagemNoCabecalho, validarParametrosDoCorpo } from '../campanhas/gerir-campanha.js';
 
 const AGORA = new Date('2026-01-01T12:00:00Z').getTime();
 const FUTURO = AGORA + 60 * 60 * 1000;
@@ -91,4 +91,27 @@ test('modeloExigeImagemNoCabecalho: false quando não há cabeçalho nenhum', ()
 
 test('modeloExigeImagemNoCabecalho: null quando o modelo não é achado na lista', () => {
   assert.equal(modeloExigeImagemNoCabecalho(MODELOS_DA_META, 'nao_existe', 'pt_BR'), null);
+});
+
+test('validarParametrosDoCorpo: sem erro quando o modelo não exige variável nenhuma', () => {
+  assert.deepEqual(validarParametrosDoCorpo(0, undefined), []);
+});
+
+test('validarParametrosDoCorpo: exige a quantidade exata de valores', () => {
+  const erros = validarParametrosDoCorpo(2, ['Maria']);
+  assert.ok(erros.some(e => e.includes('exatamente 2')));
+});
+
+test('validarParametrosDoCorpo: rejeita valor vazio no meio dos parâmetros', () => {
+  const erros = validarParametrosDoCorpo(2, ['Maria', '  ']);
+  assert.deepEqual(erros, ['nenhum valor de variável pode ficar vazio']);
+});
+
+test('validarParametrosDoCorpo: passa com a quantidade certa, todos preenchidos', () => {
+  assert.deepEqual(validarParametrosDoCorpo(2, ['Maria', '12345']), []);
+});
+
+test('validarParametrosDoCorpo: rejeita quando não manda array nenhum mas o modelo exige', () => {
+  const erros = validarParametrosDoCorpo(1, undefined);
+  assert.ok(erros.some(e => e.includes('exatamente 1')));
 });

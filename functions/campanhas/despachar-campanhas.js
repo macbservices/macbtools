@@ -11,7 +11,12 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { lerSegredo, segredoTokenConexao } from '../_lib/cofre.js';
 import { chamarGraphApi } from '../whatsapp-cloud/enviar-texto.js';
 import { chamarGraphApiEnviarModelo } from '../whatsapp-cloud/enviar-modelo.js';
-import { campanhasParaIniciar, selecionarLoteDeEnvios, campanhaEstaConcluida } from './pipeline.js';
+import {
+  campanhasParaIniciar,
+  selecionarLoteDeEnvios,
+  campanhaEstaConcluida,
+  resolverVariaveisDoContato,
+} from './pipeline.js';
 
 export const despacharCampanhas = onSchedule('every 1 minutes', async () => {
   const db = getFirestore();
@@ -39,6 +44,25 @@ async function iniciarCampanhasDevidas(db, agoraMs) {
   }
 }
 
+// Campanha antiga (criada antes do disparo por modelo existir) não tem
+// `tipoDisparo` gravado — cai em 'texto', o mesmo comportamento que ela já
+// tinha, sem precisar de migração. `{nome}`/`{numero}` são resolvidos aqui,
+// por contato — mesma convenção do painel de produção legado (comparado ao
+// replicar a tela de campanhas), tanto no texto livre quanto em cada valor
+// de variável de um modelo aprovado.
+function dadosDoDisparoParaContato(campanha, contato) {
+  if (campanha.tipoDisparo === 'modelo') {
+    return {
+      tipoDisparo: 'modelo',
+      templateName: campanha.templateName,
+      templateLanguage: campanha.templateLanguage,
+      headerMediaId: campanha.headerMediaId || null,
+      templateBodyParams: (campanha.templateBodyParams || []).map(p => resolverVariaveisDoContato(p, contato)),
+    };
+  }
+  return { tipoDisparo: 'texto', mensagem: resolverVariaveisDoContato(campanha.mensagem, contato) };
+}
+
 async function prepararEnviosDaCampanha(db, campanha) {
   const itensSnap = await db
     .collection(`dados/app/listas-de-contatos/${campanha.listaId}/itens`)
@@ -61,28 +85,16 @@ async function prepararEnviosDaCampanha(db, campanha) {
   const paginas = [];
   for (let i = 0; i < itensSnap.docs.length; i += 500) paginas.push(itensSnap.docs.slice(i, i + 500));
 
-  // Campanha antiga (criada antes do disparo por modelo existir) não tem
-  // `tipoDisparo` gravado — cai em 'texto', o mesmo comportamento que ela já
-  // tinha, sem precisar de migração.
-  const dadosDoDisparo =
-    campanha.tipoDisparo === 'modelo'
-      ? {
-          tipoDisparo: 'modelo',
-          templateName: campanha.templateName,
-          templateLanguage: campanha.templateLanguage,
-          headerMediaId: campanha.headerMediaId || null,
-        }
-      : { tipoDisparo: 'texto', mensagem: campanha.mensagem };
-
   for (const pagina of paginas) {
     const lote = db.batch();
     for (const item of pagina) {
+      const contato = item.data();
       const ref = db.collection('dados/app/envios-de-campanha').doc();
       lote.set(ref, {
         campanhaId: campanha.id,
         empresaId: campanha.empresaId,
-        numero: item.data().numero,
-        ...dadosDoDisparo,
+        numero: contato.numero,
+        ...dadosDoDisparoParaContato(campanha, contato),
         status: 'pendente',
         criadoEm: FieldValue.serverTimestamp(),
       });
@@ -172,6 +184,7 @@ async function despacharUmEnvio(db, { conexao, token, envio }) {
         templateName: envio.templateName,
         templateLanguage: envio.templateLanguage,
         headerImageId: envio.headerMediaId,
+        bodyParams: envio.templateBodyParams,
       });
     } else {
       await chamarGraphApi({

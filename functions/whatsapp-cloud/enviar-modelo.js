@@ -15,19 +15,37 @@ const VERSAO_GRAPH_API = 'v20.0';
 // cabeçalho de imagem se o parâmetro não vier — ver
 // `modeloExigeImagemNoCabecalho` em gerir-campanha.js, que decide isso a
 // partir do que a própria Meta diz sobre o modelo).
-export function montarRequisicaoDeModelo({ phoneNumberId, para, templateName, templateLanguage, headerImageId }) {
+//
+// ⚠️ `bodyParams` tem o mesmo motivo de existir: um modelo com {{1}}, {{2}}
+// no corpo (ex.: `macbtools_confirmacao_pedido_v2`, "Olá {{1}}, seu pedido
+// {{2}}...") é rejeitado INTEIRO pela Meta — `(#132000) Number of
+// parameters does not match the expected number of params` — se o envio não
+// mandar um componente `body` com um parâmetro de texto pra cada variável,
+// na mesma ordem. Achado em produção testando a primeira campanha real.
+export function montarRequisicaoDeModelo({
+  phoneNumberId,
+  para,
+  templateName,
+  templateLanguage,
+  headerImageId,
+  bodyParams,
+}) {
   const template = {
     name: templateName,
     language: { code: templateLanguage },
   };
+  const components = [];
   if (headerImageId) {
-    template.components = [
-      {
-        type: 'header',
-        parameters: [{ type: 'image', image: { id: headerImageId } }],
-      },
-    ];
+    components.push({ type: 'header', parameters: [{ type: 'image', image: { id: headerImageId } }] });
   }
+  if (Array.isArray(bodyParams) && bodyParams.length) {
+    components.push({
+      type: 'body',
+      parameters: bodyParams.map(texto => ({ type: 'text', text: texto })),
+    });
+  }
+  if (components.length) template.components = components;
+
   return {
     url: `https://graph.facebook.com/${VERSAO_GRAPH_API}/${phoneNumberId}/messages`,
     corpo: {
@@ -41,7 +59,7 @@ export function montarRequisicaoDeModelo({ phoneNumberId, para, templateName, te
 }
 
 export async function chamarGraphApiEnviarModelo(
-  { phoneNumberId, token, para, templateName, templateLanguage, headerImageId },
+  { phoneNumberId, token, para, templateName, templateLanguage, headerImageId, bodyParams },
   fetchImpl = fetch,
 ) {
   const { url, corpo } = montarRequisicaoDeModelo({
@@ -50,6 +68,7 @@ export async function chamarGraphApiEnviarModelo(
     templateName,
     templateLanguage,
     headerImageId,
+    bodyParams,
   });
 
   const resposta = await fetchImpl(url, {

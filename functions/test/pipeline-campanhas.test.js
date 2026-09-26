@@ -4,6 +4,7 @@ import {
   campanhasParaIniciar,
   selecionarLoteDeEnvios,
   campanhaEstaConcluida,
+  resolverVariaveisDoContato,
   ENVIOS_POR_TICK,
 } from '../campanhas/pipeline.js';
 
@@ -45,4 +46,24 @@ test('campanhaEstaConcluida é verdadeiro quando todo envio foi resolvido (envia
 
 test('campanhaEstaConcluida é falso pra campanha que ainda não teve nenhum envio preparado (totalDeEnvios 0)', () => {
   assert.equal(campanhaEstaConcluida({ totalDeEnvios: 0, enviosResolvidos: 0 }), false);
+});
+
+test('resolverVariaveisDoContato substitui {nome} e {numero} pelo dado do contato', () => {
+  const contato = { nome: 'Maria', numero: '5511999999999' };
+  assert.equal(resolverVariaveisDoContato('Olá {nome}!', contato), 'Olá Maria!');
+  assert.equal(resolverVariaveisDoContato('Seu número é {numero}', contato), 'Seu número é 5511999999999');
+  assert.equal(resolverVariaveisDoContato('{nome} ({numero})', contato), 'Maria (5511999999999)');
+});
+
+test('resolverVariaveisDoContato troca todas as ocorrências repetidas', () => {
+  assert.equal(resolverVariaveisDoContato('{nome}, {nome}!', { nome: 'Ana' }), 'Ana, Ana!');
+});
+
+test('resolverVariaveisDoContato não quebra com contato sem nome (fica vazio, não "undefined")', () => {
+  assert.equal(resolverVariaveisDoContato('Olá {nome}!', { numero: '123' }), 'Olá !');
+});
+
+test('resolverVariaveisDoContato devolve string vazia pra texto vazio/nulo', () => {
+  assert.equal(resolverVariaveisDoContato('', { nome: 'Ana' }), '');
+  assert.equal(resolverVariaveisDoContato(undefined, { nome: 'Ana' }), '');
 });

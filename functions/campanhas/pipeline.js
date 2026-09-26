@@ -26,3 +26,17 @@ export function selecionarLoteDeEnvios(enviosPendentes) {
 export function campanhaEstaConcluida(campanha) {
   return campanha.totalDeEnvios > 0 && campanha.enviosResolvidos >= campanha.totalDeEnvios;
 }
+
+// Substitui `{nome}`/`{numero}` pelo dado do contato — mesma convenção do
+// painel de produção legado (comparado ao replicar a tela de campanhas):
+// "Utilize variáveis como {nome}, {numero}...". Usada tanto no texto livre
+// quanto nos valores de variável de um modelo aprovado ({{1}}, {{2}}...),
+// resolvida aqui (uma vez por contato, ao "explodir" a campanha na lista —
+// ver `prepararEnviosDaCampanha`) e não no momento do envio, pelo mesmo
+// motivo de sempre: cada `envio` já sabe o próprio conteúdo, sem precisar
+// reconsultar contato/campanha por número.
+export function resolverVariaveisDoContato(texto, contato) {
+  return String(texto || '')
+    .replaceAll('{nome}', contato?.nome || '')
+    .replaceAll('{numero}', contato?.numero || '');
+}
