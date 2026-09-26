@@ -305,20 +305,26 @@ Meta nenhuma com este projeto nunca, além de ambos se chamarem
 "MacbTools". Confirmar sempre pelo `business_id` na URL antes de mexer em
 qualquer configuração no painel da Meta.
 
-### Ainda em aberto: a mensagem chega no celular agora?
+### ✅ RESOLVIDO — causa raiz confirmada pela própria Meta (26/set/2026)
 
-Os dois achados acima explicam por que tínhamos ZERO visibilidade sobre o
-que acontecia depois do envio (nenhum status nunca chegava) — mas não
-necessariamente explicam, sozinhos, a mensagem não chegar no celular
-(webhook e entrega real são sistemas independentes na Meta). A causa mais
-provável pra "aceito pela API mas nunca entregue" continua sendo a mesma
-já registrada mais abaixo (forma de pagamento da WABA) — só o dono
-consegue confirmar isso em `business.facebook.com`. Com o webhook
-finalmente funcionando, o próximo teste real já mostra a resposta: se a
-Meta chamar `webhookReceber` com um evento de status (mesmo que
-`failed`), o problema é outra coisa; se continuar em silêncio total
-mesmo com tudo isso corrigido, o problema é o envio em si (pagamento,
-verificação, ou o próprio número).
+Com o webhook funcionando de verdade, um novo teste de campanha voltou o
+motivo exato da falha (capturado pela correção acima, em
+`extrairStatusDeMensagens`/`webhookReceber`):
+
+```
+código 131042: Business eligibility payment issue
+```
+
+**Confirmado**: não é bug de código (o nosso bate com o original e é mais
+completo), não é o webhook (já corrigido), não é o modelo/variável (já
+corrigido) — é exatamente a forma de pagamento da WABA, já suspeitada e
+registrada abaixo desde a sessão anterior, agora confirmada pela própria
+Meta com um código de erro específico. **Ação: só o dono resolve** (dado
+financeiro) — `business.facebook.com` → `Cobrança e pagamentos` → `Contas
+do WhatsApp Business` → WABA `1657683092378811` → adicionar forma de
+pagamento. Depois disso, repetir um envio de teste e conferir
+`dados/app/mensagens/{waMessageId}` no Firestore (ou os logs de
+`webhookReceber`) — `ack: -1` com esse código específico deve sumir.
 
 ## Resumo do que só o dono pode fazer
 
