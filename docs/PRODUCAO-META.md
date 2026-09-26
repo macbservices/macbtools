@@ -189,6 +189,66 @@ sem separação de codebase possível aqui porque são o MESMO nome de função.
 tem `empresaId`, mais alinhada ao resto do sistema) e migrar sem quebrar o
 admin que já existe — não é hoje, mid-produção, sem replanejar antes.
 
+## Achado no primeiro uso real de Conexões (26/set/2026)
+
+Duas coisas quebradas ao criar a primeira conexão de verdade pela tela:
+
+1. **Conexão duplicada**: o clique em "Criar conexão" criou DOIS documentos
+   idênticos no Firestore (`dados/app/conexoes`), a poucos segundos de
+   diferença — provável duplo clique/duplo submit, sem trava nenhuma no lado
+   do servidor. Sintoma agravado por um gap real de produto: **não existia
+   `removerConexao`** (toda outra coleção do sistema tem `remover*`, só
+   Conexões não tinha) — uma conexão duplicada ficava presa pra sempre.
+   **Corrigido**: `removerConexao` (functions/conexoes/gerir-conexao.js) +
+   botão "Remover" na tela, com o mesmo aviso de confirmação das outras
+   remoções. Uma das duas duplicatas foi removida por essa via.
+2. **Verify Token gravado com espaço a mais**: mesma causa-raiz do `nome`
+   antes dele — o formulário não confiava em `.trim()` nos campos que vão
+   direto pro Firestore. `criarConexaoCloudApi` já ganhou `.trim()` em todos
+   eles. Para a conexão que sobrou (já criada com o bug, antes do fix),
+   `atualizarCredenciaisCloudApi` ganhou um terceiro campo opcional
+   (`cloudApiVerifyToken`, também com `.trim()`) só pra poder corrigir esse
+   tipo de dado sem precisar apagar e recriar a conexão perdendo o
+   token/App Secret já gravados no cofre.
+
+**⚠️ Achado mais sério, mesma sessão — raiz de tudo que parecia "a Meta não
+responde"**: `listarModelosDeMensagem` (e por extensão qualquer function que
+lê o cofre — `enviarTextoCloudApi` também) devolvia "internal" mesmo com
+IAM do Cloud Run (`run.invoker`) correto e o token gravado certo no Secret
+Manager. Causa real, achada no log da function
+(`gcloud functions logs read <nome> --project=macbtools-crm --region=southamerica-east1 --gen2`):
+
+```
+Permission 'secretmanager.versions.access' denied on resource (or it may not exist)
+```
+
+A conta de serviço de runtime das Cloud Functions
+(`<numero-do-projeto>-compute@developer.gserviceaccount.com`) tem
+`roles/editor` no projeto — e **`roles/editor` NÃO inclui acesso ao Secret
+Manager** (a Google exclui isso de propósito do papel básico, por ser um
+vetor de escalonamento de privilégio). Como `cofre.js` lê segredos em tempo
+de execução via `SecretManagerServiceClient` direto (não via `defineSecret`
+do Firebase, que resolveria isso sozinho — ver o comentário no topo de
+`cofre.js` sobre o motivo dessa escolha), NENHUMA function conseguia ler
+NENHUM segredo desde o primeiro deploy — isso inclui o token da Meta usado
+pra disparar mensagem de verdade, não só listar modelos.
+
+**Corrigido** com uma bindação de IAM no projeto inteiro (não por segredo —
+cada conexão cria um segredo novo dinamicamente, então não dá pra conceder
+antecipadamente):
+
+```
+gcloud projects add-iam-policy-binding macbtools-crm \
+  --member="serviceAccount:<numero-do-projeto>-compute@developer.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+Verificado depois: `listarModelosDeMensagem` passou a devolver os dois
+modelos reais da Meta (`macbtools_confirmacao_pedido_v2`, aprovado, e o
+`hello_world` de exemplo que vem com todo número novo). **Se qualquer
+function nova dessas que usa `cofre.js` dor "internal" e o IAM do Cloud Run
+já estiver certo, é aqui que se olha primeiro** — não só `run.invoker`.
+
 ## Resumo do que só o dono pode fazer
 
 Nada disto é Claude "não querer" — é política de segurança (nunca inserir
