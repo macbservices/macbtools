@@ -240,6 +240,42 @@ decisão 3 no topo deste arquivo). Pontos que valem registro:
   é biblioteca ou muita linha de código pra uma tela que ainda não tem
   usuário real testando; fica pra quando alguém precisar de fato importar
   um CSV exportado de outro sistema.
+- **⚠️ Achado em produção (26/set/2026), corrigido antes do primeiro disparo
+  real de campanha**: a primeira versão só sabia mandar TEXTO LIVRE — o que
+  é inútil pra campanha de verdade, porque a Meta só entrega texto livre pra
+  quem já escreveu pra gente nas últimas 24h (fora disso ela silenciosamente
+  rejeita o envio). Toda campanha pra contato frio PRECISA ser um modelo
+  aprovado. Comparado com o painel de produção legado
+  (`https://macbtools.macbpanel.com.br/`, campanha "Nova Campanha") pra
+  replicar o mesmo comportamento:
+  - **"Tipo de disparo"**: texto livre (como já era) OU modelo aprovado da
+    Meta — a tela busca os modelos aprovados de verdade
+    (`listarModelosDeMensagem`, já existente da Fase 1) assim que a conexão é
+    escolhida, em vez de pedir pra digitar o nome do modelo à mão.
+  - **Cabeçalho de imagem é OBRIGATÓRIO quando o modelo exige** — achado
+    testando contra a Meta real: um modelo cujo `components` tem
+    `{type: "HEADER", format: "IMAGE"}` é REJEITADO pela Meta se a mensagem
+    não incluir o parâmetro de imagem. A checagem roda no SERVIDOR
+    (`modeloExigeImagemNoCabecalho` em `gerir-campanha.js`, contra a lista de
+    modelos que a própria Meta devolveu na hora) — o aviso/campo de anexo no
+    navegador é só UX, não é a autoridade.
+  - **Upload de mídia**: a imagem sobe pra Meta UMA VEZ, na criação da
+    campanha (`chamarGraphApiUploadDeMidia` em
+    `whatsapp-cloud/enviar-modelo.js`, `POST /{phone-number-id}/media`,
+    `multipart/form-data`) — o `id` devolvido é reutilizável em todos os
+    envios da campanha, não precisa subir de novo por contato. O navegador
+    manda o arquivo como base64 dentro do `criarCampanha` (`onCall` é JSON,
+    não multipart) — simples o bastante pra uma imagem de campanha, sem
+    precisar de um segundo endpoint HTTP só pra upload.
+  - **Sem substituição de variável por contato** (`{{1}}`, `{{2}}`...) nesta
+    fase — o painel legado comparado também não oferece isso na tela de
+    campanha (só mostra os modelos existentes, sem preencher parâmetro de
+    corpo). Fica pra quando um modelo com variável precisar ser usado numa
+    campanha de verdade.
+  - `envios-de-campanha` ganhou `tipoDisparo`/`templateName`/
+    `templateLanguage`/`headerMediaId` ao lado do `mensagem` que já existia —
+    uma campanha antiga (sem `tipoDisparo` gravado) cai em `'texto'` sozinha,
+    sem precisar de migração.
 
 ## 11. Fase 5 — IA atendente
 

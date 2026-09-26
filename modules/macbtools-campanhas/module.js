@@ -3,6 +3,15 @@
 // numa tela só (duas abas) — o disparo de verdade roda sozinho no servidor
 // (functions/campanhas/despachar-campanhas.js, a cada minuto).
 //
+// Dois tipos de disparo (achado comparando com o painel de produção legado,
+// ver docs/decisoes.md): "texto livre" só alcança quem já falou com a gente
+// nas últimas 24h; "modelo aprovado" usa um template já aprovado pela Meta e
+// alcança qualquer contato da lista, mesmo quem nunca escreveu antes — é o
+// que toda campanha de verdade precisa. Quando o modelo escolhido tem
+// cabeçalho de imagem, a Meta REJEITA o envio inteiro sem o parâmetro de
+// imagem — por isso o campo de anexo só aparece (e só é obrigatório) quando
+// o modelo escolhido exige.
+//
 // Limitação atual (ver docs/decisoes.md): só dispara em conexões "API
 // Oficial". Importação de contatos é colar linha a linha (sem parser de CSV
 // nem upload de arquivo — zero dependência de runtime na Camada 1; um
@@ -48,6 +57,11 @@ export default {
     let listasCache = [];
     const pararDeObservarListas = servicos.db.observar('listas-de-contatos', listas => {
       listasCache = listas;
+    });
+
+    let conexoesCache = [];
+    const pararDeObservarConexoes = servicos.db.observar('conexoes', conexoes => {
+      conexoesCache = conexoes;
     });
 
     function mudarAba(aba) {
@@ -110,37 +124,163 @@ export default {
       }
     }
 
+    // Formulário genérico (`servicos.ui.form`) não dá conta daqui: precisa de
+    // <select> (conexão/lista/modelo), campos que aparecem/somem conforme o
+    // tipo de disparo escolhido, e upload de imagem — por isso o DOM é
+    // montado à mão, igual o modal de Modelos de mensagem em
+    // macbtools-conexoes/module.js.
     async function abrirModalNovaCampanha() {
       if (!listasCache.length) {
         servicos.avisar('erro', 'Cadastre uma lista de contatos antes de criar uma campanha.');
         return;
       }
-      const form = servicos.ui.form(
-        [
-          { nome: 'nome', rotulo: 'Nome da campanha' },
-          { nome: 'conexaoId', rotulo: 'ID da conexão (API Oficial)' },
-          { nome: 'listaId', rotulo: `ID da lista (${listasCache.map(l => `${l.nome}: ${l.id}`).join(' | ')})` },
-          { nome: 'mensagem', rotulo: 'Mensagem' },
-          { nome: 'programadaPara', rotulo: 'Disparar em', tipo: 'datetime-local' },
-        ],
-        async dados => {
-          try {
-            await servicos.servidor('criarCampanha', {
-              empresaId: await empresaIdAtiva(servicos),
-              conexaoId: dados.conexaoId,
-              listaId: dados.listaId,
-              nome: dados.nome,
-              mensagem: dados.mensagem,
-              programadaPara: new Date(dados.programadaPara).getTime(),
-            });
-            modal.fechar();
-            servicos.avisar('ok', 'Campanha criada.');
-          } catch (err) {
-            servicos.avisar('erro', err?.message || 'Não consegui criar a campanha.');
-          }
-        },
-        'Criar campanha',
+      const conexoesCloudApi = conexoesCache.filter(c => c.tipo === 'cloudapi');
+      if (!conexoesCloudApi.length) {
+        servicos.avisar('erro', 'Cadastre uma conexão API Oficial antes de criar uma campanha.');
+        return;
+      }
+
+      const form = document.createElement('form');
+
+      const campoNome = servicos.ui.campo('Nome da campanha');
+      form.appendChild(campoNome.wrapper);
+
+      const campoConexao = criarSelect(
+        'Conexão (API Oficial)',
+        conexoesCloudApi.map(c => ({ valor: c.id, rotulo: c.nome })),
       );
+      form.appendChild(campoConexao.wrapper);
+
+      const campoLista = criarSelect(
+        'Lista de contatos',
+        listasCache.map(l => ({ valor: l.id, rotulo: l.nome })),
+      );
+      form.appendChild(campoLista.wrapper);
+
+      const campoTipoDisparo = criarSelect('Tipo de disparo', [
+        { valor: 'texto', rotulo: 'Texto livre (só quem já falou com você antes)' },
+        { valor: 'modelo', rotulo: 'Modelo aprovado pela Meta (inicia conversa com quem nunca falou antes)' },
+      ]);
+      form.appendChild(campoTipoDisparo.wrapper);
+
+      const blocoTexto = document.createElement('div');
+      const campoMensagem = criarCampoTextarea('Mensagem');
+      blocoTexto.appendChild(campoMensagem.wrapper);
+      form.appendChild(blocoTexto);
+
+      const blocoModelo = document.createElement('div');
+      blocoModelo.hidden = true;
+      const campoModelo = criarSelect('Modelo aprovado', [
+        { valor: '', rotulo: 'Escolha a conexão acima pra carregar os modelos' },
+      ]);
+      blocoModelo.appendChild(campoModelo.wrapper);
+      const avisoImagem = document.createElement('p');
+      avisoImagem.className = 'gami-explica';
+      avisoImagem.hidden = true;
+      avisoImagem.textContent =
+        'Esse modelo exige uma imagem no cabeçalho — anexe abaixo, ou a Meta rejeita o envio.';
+      blocoModelo.appendChild(avisoImagem);
+      const campoImagem = document.createElement('input');
+      campoImagem.className = 'input';
+      campoImagem.type = 'file';
+      campoImagem.accept = 'image/*';
+      campoImagem.hidden = true;
+      blocoModelo.appendChild(campoImagem);
+      form.appendChild(blocoModelo);
+
+      const campoData = servicos.ui.campo('Disparar em', 'datetime-local');
+      form.appendChild(campoData.wrapper);
+
+      form.appendChild(servicos.ui.botao('Criar campanha', null));
+
+      let modelosDaConexao = [];
+
+      function atualizarVisibilidade() {
+        const ehModelo = campoTipoDisparo.select.value === 'modelo';
+        blocoTexto.hidden = ehModelo;
+        blocoModelo.hidden = !ehModelo;
+        if (ehModelo && !modelosDaConexao.length) carregarModelosDaConexaoSelecionada();
+      }
+
+      async function carregarModelosDaConexaoSelecionada() {
+        modelosDaConexao = [];
+        avisoImagem.hidden = true;
+        campoImagem.hidden = true;
+        campoImagem.required = false;
+        servicos.ui.limpar(campoModelo.select);
+
+        const conexaoId = campoConexao.select.value;
+        if (!conexaoId) return;
+        campoModelo.select.appendChild(new Option('Carregando modelos…', ''));
+        try {
+          const { modelos } = await servicos.servidor('listarModelosDeMensagem', { conexaoId });
+          modelosDaConexao = modelos.filter(m => m.status === 'APPROVED');
+          servicos.ui.limpar(campoModelo.select);
+          if (!modelosDaConexao.length) {
+            campoModelo.select.appendChild(new Option('Nenhum modelo aprovado encontrado', ''));
+            return;
+          }
+          campoModelo.select.appendChild(new Option('Selecione…', ''));
+          for (const m of modelosDaConexao) {
+            campoModelo.select.appendChild(new Option(`${m.name} (${m.language})`, `${m.name}|${m.language}`));
+          }
+        } catch (err) {
+          servicos.ui.limpar(campoModelo.select);
+          campoModelo.select.appendChild(new Option('Não consegui carregar', ''));
+          servicos.avisar('erro', err?.message || 'Não consegui consultar os modelos na Meta.');
+        }
+      }
+
+      function atualizarModeloEscolhido() {
+        const [nome, idioma] = (campoModelo.select.value || '').split('|');
+        const modelo = modelosDaConexao.find(m => m.name === nome && m.language === idioma);
+        const exigeImagem = !!modelo && (modelo.components || []).some(c => c.type === 'HEADER' && c.format === 'IMAGE');
+        avisoImagem.hidden = !exigeImagem;
+        campoImagem.hidden = !exigeImagem;
+        campoImagem.required = exigeImagem;
+      }
+
+      campoTipoDisparo.select.addEventListener('change', atualizarVisibilidade);
+      campoConexao.select.addEventListener('change', () => {
+        if (campoTipoDisparo.select.value === 'modelo') carregarModelosDaConexaoSelecionada();
+      });
+      campoModelo.select.addEventListener('change', atualizarModeloEscolhido);
+      atualizarVisibilidade();
+
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const tipoDisparo = campoTipoDisparo.select.value;
+        const [templateName, templateLanguage] = (campoModelo.select.value || '').split('|');
+
+        let imagemBase64;
+        let imagemMimeType;
+        if (tipoDisparo === 'modelo' && campoImagem.files[0]) {
+          const arquivo = campoImagem.files[0];
+          imagemMimeType = arquivo.type;
+          imagemBase64 = await lerArquivoComoBase64(arquivo);
+        }
+
+        try {
+          await servicos.servidor('criarCampanha', {
+            empresaId: await empresaIdAtiva(servicos),
+            conexaoId: campoConexao.select.value,
+            listaId: campoLista.select.value,
+            nome: campoNome.input.value,
+            tipoDisparo,
+            mensagem: tipoDisparo === 'texto' ? campoMensagem.textarea.value : undefined,
+            templateName: tipoDisparo === 'modelo' ? templateName : undefined,
+            templateLanguage: tipoDisparo === 'modelo' ? templateLanguage : undefined,
+            imagemBase64,
+            imagemMimeType,
+            programadaPara: new Date(campoData.input.value).getTime(),
+          });
+          modal.fechar();
+          servicos.avisar('ok', 'Campanha criada.');
+        } catch (err) {
+          servicos.avisar('erro', err?.message || 'Não consegui criar a campanha.');
+        }
+      });
+
       const modal = servicos.ui.modal('Nova campanha', form);
     }
 
@@ -234,10 +374,46 @@ export default {
 
     return () => {
       pararDeObservarListas();
+      pararDeObservarConexoes();
       if (pararDeObservarCampanhas) pararDeObservarCampanhas();
     };
   },
 };
+
+function criarSelect(rotulo, opcoes) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'campo';
+  const label = document.createElement('label');
+  label.textContent = rotulo;
+  const select = document.createElement('select');
+  select.className = 'input';
+  for (const o of opcoes) select.appendChild(new Option(o.rotulo, o.valor));
+  wrapper.append(label, select);
+  return { wrapper, select };
+}
+
+function criarCampoTextarea(rotulo) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'campo';
+  const label = document.createElement('label');
+  label.textContent = rotulo;
+  const textarea = document.createElement('textarea');
+  textarea.className = 'input';
+  textarea.rows = 4;
+  wrapper.append(label, textarea);
+  return { wrapper, textarea };
+}
+
+// Base64 é o formato que dá pra mandar dentro de um `onCall` normal (JSON) —
+// sem isso precisaria de um endpoint HTTP à parte só pra multipart/form-data.
+function lerArquivoComoBase64(arquivo) {
+  return new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result).split(',')[1]);
+    leitor.onerror = () => reject(leitor.error);
+    leitor.readAsDataURL(arquivo);
+  });
+}
 
 function rotuloStatus(status) {
   const rotulos = {

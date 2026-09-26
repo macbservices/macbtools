@@ -10,6 +10,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { lerSegredo, segredoTokenConexao } from '../_lib/cofre.js';
 import { chamarGraphApi } from '../whatsapp-cloud/enviar-texto.js';
+import { chamarGraphApiEnviarModelo } from '../whatsapp-cloud/enviar-modelo.js';
 import { campanhasParaIniciar, selecionarLoteDeEnvios, campanhaEstaConcluida } from './pipeline.js';
 
 export const despacharCampanhas = onSchedule('every 1 minutes', async () => {
@@ -60,6 +61,19 @@ async function prepararEnviosDaCampanha(db, campanha) {
   const paginas = [];
   for (let i = 0; i < itensSnap.docs.length; i += 500) paginas.push(itensSnap.docs.slice(i, i + 500));
 
+  // Campanha antiga (criada antes do disparo por modelo existir) não tem
+  // `tipoDisparo` gravado — cai em 'texto', o mesmo comportamento que ela já
+  // tinha, sem precisar de migração.
+  const dadosDoDisparo =
+    campanha.tipoDisparo === 'modelo'
+      ? {
+          tipoDisparo: 'modelo',
+          templateName: campanha.templateName,
+          templateLanguage: campanha.templateLanguage,
+          headerMediaId: campanha.headerMediaId || null,
+        }
+      : { tipoDisparo: 'texto', mensagem: campanha.mensagem };
+
   for (const pagina of paginas) {
     const lote = db.batch();
     for (const item of pagina) {
@@ -68,7 +82,7 @@ async function prepararEnviosDaCampanha(db, campanha) {
         campanhaId: campanha.id,
         empresaId: campanha.empresaId,
         numero: item.data().numero,
-        mensagem: campanha.mensagem,
+        ...dadosDoDisparo,
         status: 'pendente',
         criadoEm: FieldValue.serverTimestamp(),
       });
@@ -149,12 +163,24 @@ async function despacharUmEnvio(db, { conexao, token, envio }) {
   const refEnvio = db.doc(`dados/app/envios-de-campanha/${envio.id}`);
   try {
     if (!token) throw new Error('conexão sem token configurado');
-    await chamarGraphApi({
-      phoneNumberId: conexao.cloudApiPhoneNumberId,
-      token,
-      para: envio.numero,
-      corpo: envio.mensagem, // copiado da campanha ao preparar o envio (prepararEnviosDaCampanha) — cada envio já sabe a própria mensagem, não precisa reconsultar a campanha por número
-    });
+
+    if (envio.tipoDisparo === 'modelo') {
+      await chamarGraphApiEnviarModelo({
+        phoneNumberId: conexao.cloudApiPhoneNumberId,
+        token,
+        para: envio.numero,
+        templateName: envio.templateName,
+        templateLanguage: envio.templateLanguage,
+        headerImageId: envio.headerMediaId,
+      });
+    } else {
+      await chamarGraphApi({
+        phoneNumberId: conexao.cloudApiPhoneNumberId,
+        token,
+        para: envio.numero,
+        corpo: envio.mensagem, // copiado da campanha ao preparar o envio (prepararEnviosDaCampanha) — cada envio já sabe o próprio disparo, não precisa reconsultar a campanha por número
+      });
+    }
     await refEnvio.update({ status: 'enviado', enviadoEm: FieldValue.serverTimestamp() });
   } catch (e) {
     await refEnvio.update({ status: 'falhou', erro: e.message, atualizadoEm: FieldValue.serverTimestamp() });

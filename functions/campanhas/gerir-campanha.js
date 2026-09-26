@@ -5,34 +5,132 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { assertGestorDaEmpresa } from '../_lib/auth.js';
+import { lerSegredo, segredoTokenConexao } from '../_lib/cofre.js';
+import { chamarGraphApiListarModelos } from '../whatsapp-cloud/gerir-modelo.js';
+import { chamarGraphApiUploadDeMidia } from '../whatsapp-cloud/enviar-modelo.js';
 
-export function validarCampanha({ nome, mensagem, programadaParaMs }, agoraMs = Date.now()) {
+const TIPOS_DE_DISPARO_VALIDOS = ['texto', 'modelo'];
+
+// Pura, testável sem Firebase. "texto" é o disparo livre de sempre (só
+// funciona com quem já falou com a gente nas últimas 24h); "modelo" é um
+// modelo aprovado da Meta (inicia conversa com qualquer contato da lista,
+// exige `templateName`/`templateLanguage` em vez de `mensagem`).
+export function validarCampanha(
+  { nome, tipoDisparo, mensagem, templateName, templateLanguage, programadaParaMs },
+  agoraMs = Date.now(),
+) {
   const erros = [];
   if (!nome || !nome.trim()) erros.push('nome é obrigatório');
-  if (!mensagem || !mensagem.trim()) erros.push('mensagem é obrigatória');
+
+  const tipo = tipoDisparo || 'texto';
+  if (!TIPOS_DE_DISPARO_VALIDOS.includes(tipo)) {
+    erros.push(`tipo de disparo precisa ser um de: ${TIPOS_DE_DISPARO_VALIDOS.join(', ')}`);
+  } else if (tipo === 'texto') {
+    if (!mensagem || !mensagem.trim()) erros.push('mensagem é obrigatória');
+  } else {
+    if (!templateName) erros.push('modelo aprovado é obrigatório');
+    if (!templateLanguage) erros.push('idioma do modelo é obrigatório');
+  }
+
   if (!programadaParaMs || Number.isNaN(programadaParaMs)) erros.push('data de disparo é obrigatória');
   else if (programadaParaMs <= agoraMs) erros.push('data de disparo precisa ser no futuro');
   return erros;
 }
 
+// Pura: acha, entre os modelos aprovados que a Meta devolveu pra essa
+// conexão, se o escolhido tem cabeçalho de imagem. `null` quando o modelo
+// nem foi achado (a lista pode ter mudado entre o navegador carregar e o
+// clique em "Criar campanha") — quem chama decide o que fazer com isso.
+//
+// ⚠️ Achado testando contra a Meta real: um modelo com cabeçalho de imagem
+// TEM que vir com o parâmetro de imagem no envio, senão a Meta rejeita a
+// mensagem inteira — por isso essa checagem roda no servidor (autoritativa),
+// não só no navegador (que é só UX, pra avisar cedo).
+export function modeloExigeImagemNoCabecalho(modelos, nome, idioma) {
+  const modelo = (modelos || []).find(m => m.name === nome && m.language === idioma);
+  if (!modelo) return null;
+  const cabecalho = (modelo.components || []).find(c => c.type === 'HEADER');
+  return cabecalho?.format === 'IMAGE';
+}
+
 export const criarCampanha = onCall(async request => {
-  const { empresaId, conexaoId, listaId, nome, mensagem, programadaPara } = request.data || {};
+  const {
+    empresaId,
+    conexaoId,
+    listaId,
+    nome,
+    tipoDisparo,
+    mensagem,
+    templateName,
+    templateLanguage,
+    imagemBase64,
+    imagemMimeType,
+    programadaPara,
+  } = request.data || {};
   if (!empresaId || !conexaoId || !listaId) {
     throw new HttpsError('invalid-argument', 'empresaId, conexaoId e listaId são obrigatórios.');
   }
   const usuario = await assertGestorDaEmpresa(request.auth, empresaId);
 
+  const tipo = tipoDisparo || 'texto';
   const programadaParaMs = Number(programadaPara);
-  const erros = validarCampanha({ nome, mensagem, programadaParaMs });
+  const erros = validarCampanha({ nome, tipoDisparo: tipo, mensagem, templateName, templateLanguage, programadaParaMs });
   if (erros.length) throw new HttpsError('invalid-argument', erros.join('; '));
 
   const db = getFirestore();
+  let headerMediaId = null;
+
+  if (tipo === 'modelo') {
+    const conexaoSnap = await db.doc(`dados/app/conexoes/${conexaoId}`).get();
+    if (!conexaoSnap.exists) throw new HttpsError('not-found', 'Conexão não encontrada.');
+    const conexao = conexaoSnap.data();
+    if (conexao.tipo !== 'cloudapi') {
+      throw new HttpsError(
+        'failed-precondition',
+        'Disparo por modelo aprovado só funciona com conexão API Oficial.',
+      );
+    }
+
+    const token = await lerSegredo(segredoTokenConexao(conexaoId));
+    if (!token) throw new HttpsError('failed-precondition', 'Token da API Oficial não configurado nesta conexão.');
+
+    let modelos;
+    try {
+      modelos = await chamarGraphApiListarModelos({ wabaId: conexao.cloudApiWabaId, token });
+    } catch (e) {
+      throw new HttpsError('internal', e.message || 'Falha ao consultar os modelos na Meta.');
+    }
+
+    const exigeImagem = modeloExigeImagemNoCabecalho(modelos, templateName, templateLanguage);
+    if (exigeImagem && !imagemBase64) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Esse modelo exige uma imagem no cabeçalho — anexe uma imagem, ou a Meta rejeita o envio.',
+      );
+    }
+    if (exigeImagem) {
+      try {
+        headerMediaId = await chamarGraphApiUploadDeMidia({
+          phoneNumberId: conexao.cloudApiPhoneNumberId,
+          token,
+          bufferBase64: imagemBase64,
+          mimeType: imagemMimeType || 'image/jpeg',
+        });
+      } catch (e) {
+        throw new HttpsError('internal', e.message || 'Falha ao enviar a imagem pra Meta.');
+      }
+    }
+  }
+
   const ref = await db.collection('dados/app/campanhas').add({
     empresaId,
     conexaoId,
     listaId,
     nome: nome.trim(),
-    mensagem: mensagem.trim(),
+    tipoDisparo: tipo,
+    ...(tipo === 'texto'
+      ? { mensagem: mensagem.trim() }
+      : { templateName, templateLanguage, headerMediaId }),
     programadaPara: Timestamp.fromMillis(programadaParaMs),
     status: 'programada',
     totalDeEnvios: 0,
