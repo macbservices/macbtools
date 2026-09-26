@@ -56,10 +56,19 @@ export function extrairStatusDeMensagens(corpo) {
   const statuses = valor?.statuses || [];
 
   return statuses
-    .map(s => ({
-      waMessageId: s.id,
-      ack: ACK_POR_STATUS_META[s.status],
-    }))
+    .map(s => {
+      // Achado em produção: um status "failed" sem o motivo é inútil pra
+      // diagnosticar — a Meta manda o porquê em `errors[0]` (code/title/
+      // message), e até então isso era descartado no chão, sem nem log.
+      const erro = s.status === 'failed' ? s.errors?.[0] : undefined;
+      return {
+        waMessageId: s.id,
+        ack: ACK_POR_STATUS_META[s.status],
+        ...(erro
+          ? { erro: { codigo: erro.code, titulo: erro.title, mensagem: erro.message } }
+          : {}),
+      };
+    })
     // status que a Meta manda e este código ainda não conhece (ex.: "deleted")
     // não deve travar o webhook nem sobrescrever o ack atual com undefined.
     .filter(s => s.waMessageId && s.ack !== undefined);
@@ -151,12 +160,26 @@ export const webhookReceber = onRequest(async (req, res) => {
 
     const statusDeMensagens = extrairStatusDeMensagens(req.body);
     for (const evento of statusDeMensagens) {
+      if (evento.erro) {
+        // Log, não só Firestore: uma falha de envio é o tipo de coisa que
+        // se quer ver rápido nos logs da function, sem precisar abrir o
+        // Firestore — achado em produção, onde "failed" sem o motivo não
+        // dava pra diagnosticar nada.
+        console.error(
+          `WEBHOOK: mensagem ${evento.waMessageId} falhou — código ${evento.erro.codigo}: ${evento.erro.titulo} (${evento.erro.mensagem})`,
+        );
+      }
       // merge: true porque o doc já existe (criado no envio, em
       // enviar-texto.js) — isto só atualiza o ack, nunca recria a mensagem.
       // eslint-disable-next-line no-await-in-loop
-      await db
-        .doc(`dados/app/mensagens/${evento.waMessageId}`)
-        .set({ ack: evento.ack, atualizadaEm: FieldValue.serverTimestamp() }, { merge: true });
+      await db.doc(`dados/app/mensagens/${evento.waMessageId}`).set(
+        {
+          ack: evento.ack,
+          ...(evento.erro ? { erro: evento.erro } : {}),
+          atualizadaEm: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
     }
 
     const mensagens = extrairMensagensDeTexto(req.body);

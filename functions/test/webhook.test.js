@@ -106,3 +106,51 @@ test('extrairStatusDeMensagens ignora status desconhecido em vez de gravar ack u
 test('extrairStatusDeMensagens devolve lista vazia sem quebrar num payload de mensagem', () => {
   assert.deepEqual(extrairStatusDeMensagens(payloadComMensagem()), []);
 });
+
+test('extrairStatusDeMensagens inclui o motivo da falha quando a Meta manda "errors"', () => {
+  const payload = {
+    entry: [
+      {
+        changes: [
+          {
+            value: {
+              metadata: { phone_number_id: '1234567890' },
+              statuses: [
+                {
+                  id: 'wamid.ABC123',
+                  status: 'failed',
+                  timestamp: '1700000000',
+                  errors: [
+                    {
+                      code: 131047,
+                      title: 'Re-engagement message',
+                      message: 'Message failed to send because more than 24 hours have passed',
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  assert.deepEqual(extrairStatusDeMensagens(payload), [
+    {
+      waMessageId: 'wamid.ABC123',
+      ack: -1,
+      erro: {
+        codigo: 131047,
+        titulo: 'Re-engagement message',
+        mensagem: 'Message failed to send because more than 24 hours have passed',
+      },
+    },
+  ]);
+});
+
+test('extrairStatusDeMensagens não inclui "erro" em status que não é "failed"', () => {
+  assert.deepEqual(extrairStatusDeMensagens(payloadComStatus('delivered')), [
+    { waMessageId: 'wamid.ABC123', ack: 2 },
+  ]);
+});
