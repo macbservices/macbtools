@@ -8,6 +8,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { assertGestorDaEmpresa } from '../_lib/auth.js';
 import {
   gravarSegredo,
+  apagarSegredo,
   segredoTokenConexao,
   segredoAppSecretConexao,
   pistaDaChave,
@@ -57,14 +58,20 @@ export const criarConexaoCloudApi = onCall(async request => {
   await gravarSegredo(segredoTokenConexao(ref.id), dados.cloudApiToken);
   await gravarSegredo(segredoAppSecretConexao(ref.id), dados.cloudApiAppSecret);
 
+  // ⚠️ TRIM EM TUDO — achado em produção: um espaço a mais no início do
+  // Verify Token (colado do lugar errado) fez o handshake do webhook falhar
+  // silenciosamente, porque a Meta manda o token SEM o espaço e a comparação
+  // em webhookVerificar.js é exata (`==`). Token/App Secret já passavam por
+  // isso dentro de `gravarSegredo` (cofre.js); os campos que ficam direto no
+  // Firestore não tinham a mesma proteção.
   await ref.set({
     empresaId,
-    nome: dados.nome,
+    nome: dados.nome.trim(),
     tipo: 'cloudapi',
     status: 'conectado', // Cloud API não tem handshake de QR — token válido já basta
-    cloudApiPhoneNumberId: dados.cloudApiPhoneNumberId,
-    cloudApiWabaId: dados.cloudApiWabaId,
-    cloudApiVerifyToken: dados.cloudApiVerifyToken,
+    cloudApiPhoneNumberId: dados.cloudApiPhoneNumberId.trim(),
+    cloudApiWabaId: dados.cloudApiWabaId.trim(),
+    cloudApiVerifyToken: dados.cloudApiVerifyToken.trim(),
     // pista visível na tela, para confirmar "é o token que colei?" sem expor
     // o valor — nunca o token completo fora do cofre.
     tokenPista: pistaDaChave(dados.cloudApiToken),
@@ -80,11 +87,11 @@ export const criarConexaoCloudApi = onCall(async request => {
 // nome de segredo — "trocar o token" grava uma versão nova e desliga a
 // anterior (ver cofre.js), então o valor velho para de funcionar na hora.
 export const atualizarCredenciaisCloudApi = onCall(async request => {
-  const { conexaoId, cloudApiToken, cloudApiAppSecret } = request.data || {};
-  if (!conexaoId || (!cloudApiToken && !cloudApiAppSecret)) {
+  const { conexaoId, cloudApiToken, cloudApiAppSecret, cloudApiVerifyToken } = request.data || {};
+  if (!conexaoId || (!cloudApiToken && !cloudApiAppSecret && !cloudApiVerifyToken)) {
     throw new HttpsError(
       'invalid-argument',
-      'conexaoId e ao menos um de cloudApiToken/cloudApiAppSecret são obrigatórios.',
+      'conexaoId e ao menos um de cloudApiToken/cloudApiAppSecret/cloudApiVerifyToken são obrigatórios.',
     );
   }
 
@@ -104,6 +111,9 @@ export const atualizarCredenciaisCloudApi = onCall(async request => {
 
   await snap.ref.update({
     ...(cloudApiToken ? { tokenPista: pistaDaChave(cloudApiToken) } : {}),
+    // ⚠️ TRIM — o mesmo achado de criarConexaoCloudApi: colar de um lugar
+    // com espaço extra quebra o handshake do webhook silenciosamente.
+    ...(cloudApiVerifyToken ? { cloudApiVerifyToken: cloudApiVerifyToken.trim() } : {}),
     atualizadaEm: FieldValue.serverTimestamp(),
   });
 
@@ -115,7 +125,11 @@ export const atualizarCredenciaisCloudApi = onCall(async request => {
     acao: 'trocar_credenciais_cloudapi',
     alvoTipo: 'conexao',
     alvoId: conexaoId,
-    detalhes: { trocouToken: !!cloudApiToken, trocouAppSecret: !!cloudApiAppSecret },
+    detalhes: {
+      trocouToken: !!cloudApiToken,
+      trocouAppSecret: !!cloudApiAppSecret,
+      trocouVerifyToken: !!cloudApiVerifyToken,
+    },
   });
 
   return { ok: true };
@@ -147,4 +161,42 @@ export const criarConexaoBaileys = onCall(async request => {
   });
 
   return { id: ref.id };
+});
+
+// ⚠️ ACHADO EM PRODUÇÃO (25/set/2026): não existia jeito nenhum de remover
+// uma conexão — toda outra coleção (filas, tags, respostas rápidas...) tem
+// seu `remover*`, só Conexões não. Uma conexão duplicada criada por engano
+// ficava presa pra sempre.
+export const removerConexao = onCall(async request => {
+  const { conexaoId } = request.data || {};
+  if (!conexaoId) throw new HttpsError('invalid-argument', 'conexaoId é obrigatório.');
+
+  const db = getFirestore();
+  const snap = await db.doc(`dados/app/conexoes/${conexaoId}`).get();
+  if (!snap.exists) return { ok: true };
+
+  const conexao = snap.data();
+  const usuario = await assertGestorDaEmpresa(request.auth, conexao.empresaId);
+
+  // Baileys não tem segredo no cofre (o "login" é o QR Code, ver
+  // criarConexaoBaileys acima) — só a Cloud API guarda token/App Secret.
+  // O worker (cloud-run/baileys-worker/) detecta a conexão sumindo do
+  // Firestore sozinho e derruba o socket; nada a fazer aqui além do doc.
+  if (conexao.tipo === 'cloudapi') {
+    await apagarSegredo(segredoTokenConexao(conexaoId));
+    await apagarSegredo(segredoAppSecretConexao(conexaoId));
+  }
+
+  await snap.ref.delete();
+
+  await registrarAuditoria({
+    empresaId: conexao.empresaId,
+    uid: usuario.uid,
+    acao: 'remover_conexao',
+    alvoTipo: 'conexao',
+    alvoId: conexaoId,
+    detalhes: { tipo: conexao.tipo, nome: conexao.nome },
+  });
+
+  return { ok: true };
 });

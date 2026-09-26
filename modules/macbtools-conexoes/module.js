@@ -120,7 +120,26 @@ export default {
         );
       }
 
+      cartao.appendChild(
+        servicos.ui.botao('Remover', () => removerConexao(conexao), 'secundario'),
+      );
+
       return cartao;
+    }
+
+    async function removerConexao(conexao) {
+      const confirma = await servicos.ui.confirmar(
+        'Remover conexão',
+        `Remover "${conexao.nome}"? Isso desconecta o WhatsApp e apaga o token guardado — não dá pra desfazer.`,
+        'Remover',
+      );
+      if (!confirma) return;
+      try {
+        await servicos.servidor('removerConexao', { conexaoId: conexao.id });
+        servicos.avisar('ok', 'Conexão removida.');
+      } catch (err) {
+        servicos.avisar('erro', err?.message || 'Não consegui remover a conexão.');
+      }
     }
 
     function blocoQrCode(qrcodeDataUrl) {
@@ -157,7 +176,7 @@ export default {
               nome: dados.nome,
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Conexão criada. O QR Code aparece em instantes.');
+            servicos.avisar('ok', 'Conexão criada. O QR Code aparece em instantes.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a conexão.');
           }
@@ -184,7 +203,7 @@ export default {
               ...dados,
             });
             modal.fechar();
-            servicos.avisar('sucesso', 'Conexão criada com sucesso.');
+            servicos.avisar('ok', 'Conexão criada com sucesso.');
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui criar a conexão.');
           }
@@ -238,7 +257,7 @@ export default {
               corpo: dados.corpo,
               exemplo,
             });
-            servicos.avisar('sucesso', 'Modelo enviado pra aprovação da Meta.');
+            servicos.avisar('ok', 'Modelo enviado pra aprovação da Meta.');
             form.reset();
             await carregarModelos();
           } catch (err) {

@@ -131,6 +131,21 @@ export function esquecerCache(nome) {
   else cache.clear();
 }
 
+// Apaga o segredo INTEIRO (todas as versões) — usado quando a conexão dona
+// dele é removida. Tolerante a "já não existe" (code 5, NOT_FOUND): apagar
+// de novo algo que já sumiu não é erro, é o estado que se queria alcançar.
+export async function apagarSegredo(nome) {
+  try {
+    await cliente.deleteSecret({ name: caminhoDoSegredo(nome) });
+  } catch (e) {
+    if (e && e.code === 5) return;
+    console.error('COFRE: não consegui apagar', nome, e && e.message);
+    throw new Error('Não consegui apagar uma credencial protegida.', { cause: e });
+  } finally {
+    esquecerCache(nome);
+  }
+}
+
 // O que pode aparecer na tela de uma conexão/prompt configurado: os quatro
 // últimos caracteres — confirma "é o token que colei ontem?" sem que o valor
 // saia do cofre.

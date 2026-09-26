@@ -28,6 +28,7 @@ export {
   criarConexaoCloudApi,
   atualizarCredenciaisCloudApi,
   criarConexaoBaileys,
+  removerConexao,
 } from './conexoes/gerir-conexao.js';
 
 // Fase 2 — o worker em si (cloud-run/baileys-worker/) não é uma Cloud
