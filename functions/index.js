@@ -89,3 +89,4 @@ export { conectarGateway } from './pagamento/conectar-gateway.js';
 export { statusGateway } from './pagamento/status-gateway.js';
 export { iniciarRecarga } from './pagamento/iniciar-recarga.js';
 export { webhookPagamento } from './pagamento/webhook-pagamento.js';
+export { creditarSaldoManual } from './pagamento/creditar-saldo-manual.js';

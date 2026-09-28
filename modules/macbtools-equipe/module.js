@@ -119,8 +119,9 @@ export default {
           return; // ninguém altera a própria conta — mesma trava do servidor (motivoDoBloqueio)
         }
         if (u.papel === 'gestor') {
-          ultimaCelula.appendChild(
+          ultimaCelula.append(
             servicos.ui.botao('Definir cota', () => abrirModalDefinirCota(u), 'secundario'),
+            servicos.ui.botao('Recarga manual', () => abrirModalRecargaManual(u), 'secundario'),
           );
         }
         ultimaCelula.append(
@@ -205,6 +206,34 @@ export default {
         'Salvar',
       );
       const modal = servicos.ui.modal(`Definir cota — ${u.nome}`, form);
+    }
+
+    // O admin credita saldo direto, sem passar pelo gateway — pra quando o
+    // gestor pagou por fora (transferência) ou pra testar o fluxo de cota
+    // sem depender de simular pagamento num gateway em homologação.
+    async function abrirModalRecargaManual(u) {
+      const form = servicos.ui.form(
+        [
+          { nome: 'valorReais', rotulo: 'Valor a creditar, em reais' },
+          { nome: 'motivo', rotulo: 'Motivo (opcional — fica registrado na auditoria)' },
+        ],
+        async dados => {
+          try {
+            await servicos.servidor('creditarSaldoManual', {
+              uid: u.uid,
+              valorReais: Number(dados.valorReais),
+              motivo: dados.motivo || undefined,
+            });
+            modal.fechar();
+            servicos.avisar('ok', `Saldo de ${u.nome} atualizado.`);
+            await carregarEDesenhar();
+          } catch (err) {
+            servicos.avisar('erro', err?.message || 'Não consegui creditar o saldo.');
+          }
+        },
+        'Creditar',
+      );
+      const modal = servicos.ui.modal(`Recarga manual — ${u.nome}`, form);
     }
 
     async function abrirModalRecarregar() {
