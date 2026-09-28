@@ -4,6 +4,13 @@ import { disparosJaFeitosHoje, quantosEnviosPermitidos } from '../campanhas/pipe
 import { criarCobranca as criarCobrancaMP, extrairIdCobranca as extrairIdMP, consultarCobranca as consultarMP } from '../pagamento/gateways/mercadopago.js';
 import { tokenWebhookValido, extrairIdCobranca as extrairIdAsaas } from '../pagamento/gateways/asaas.js';
 import { assinaturaValida, extrairIdCobranca as extrairIdStripe } from '../pagamento/gateways/stripe.js';
+import {
+  parseCredenciais,
+  autenticar,
+  criarCobranca as criarCobrancaEfi,
+  consultarCobranca as consultarEfi,
+  extrairIdCobranca as extrairIdEfi,
+} from '../pagamento/gateways/efi.js';
 import { createHmac } from 'node:crypto';
 
 // ---------- cota do gestor (pipeline.js) ----------
@@ -186,4 +193,162 @@ test('stripe: assinaturaValida rejeita cabeçalho ausente ou malformado', () => 
 test('stripe: extrairIdCobranca só reage a checkout.session.completed', () => {
   assert.equal(extrairIdStripe({ type: 'payment_intent.created', data: { object: { id: 'cs_1' } } }), null);
   assert.equal(extrairIdStripe({ type: 'checkout.session.completed', data: { object: { id: 'cs_1' } } }), 'cs_1');
+});
+
+// ---------- adaptador Efí Bank (PIX + certificado) ----------
+
+const CRED_EFI_VALIDAS = JSON.stringify({
+  clientId: 'Client_Id_teste',
+  clientSecret: 'Client_Secret_teste',
+  certificado: Buffer.from('conteudo-falso-do-p12').toString('base64'),
+  senhaCertificado: '',
+  chavePix: 'gestor@empresa.com',
+  ambiente: 'homologacao',
+});
+
+test('efi: parseCredenciais lê o JSON salvo no cofre', () => {
+  const cred = parseCredenciais(CRED_EFI_VALIDAS);
+  assert.equal(cred.clientId, 'Client_Id_teste');
+  assert.equal(cred.ambiente, 'homologacao');
+});
+
+test('efi: parseCredenciais recusa JSON incompleto (faltando chavePix, por exemplo)', () => {
+  const incompleto = JSON.stringify({ clientId: 'x', clientSecret: 'y', certificado: 'z', ambiente: 'homologacao' });
+  assert.throws(() => parseCredenciais(incompleto), /incompletas|corrompidas/);
+});
+
+test('efi: parseCredenciais recusa string que não é JSON', () => {
+  assert.throws(() => parseCredenciais('isto-nao-e-json'), /incompletas|corrompidas/);
+});
+
+test('efi: autenticar manda Basic client_id:client_secret e o certificado (pfx), usa a URL de homologação', async () => {
+  let chamada;
+  const transporteFalso = async opcoes => {
+    chamada = opcoes;
+    return { ok: true, status: 200, json: async () => ({ access_token: 'token-123' }) };
+  };
+  const cred = parseCredenciais(CRED_EFI_VALIDAS);
+  const { accessToken } = await autenticar(cred, transporteFalso);
+
+  assert.equal(accessToken, 'token-123');
+  assert.equal(chamada.url, 'https://pix-h.api.efipay.com.br/oauth/token');
+  assert.equal(chamada.method, 'POST');
+  assert.equal(
+    chamada.headers.Authorization,
+    `Basic ${Buffer.from('Client_Id_teste:Client_Secret_teste').toString('base64')}`,
+  );
+  assert.ok(Buffer.isBuffer(chamada.pfx));
+});
+
+test('efi: autenticar usa a URL de produção quando o ambiente é produção', async () => {
+  let urlChamada;
+  const transporteFalso = async opcoes => {
+    urlChamada = opcoes.url;
+    return { ok: true, status: 200, json: async () => ({ access_token: 't' }) };
+  };
+  const cred = parseCredenciais(CRED_EFI_VALIDAS.replace('homologacao', 'producao'));
+  await autenticar(cred, transporteFalso);
+  assert.equal(urlChamada, 'https://pix.api.efipay.com.br/oauth/token');
+});
+
+test('efi: autenticar lança com a mensagem da Efí quando o login falha', async () => {
+  const transporteFalso = async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ error_description: 'client credentials inválidas' }),
+  });
+  await assert.rejects(
+    autenticar(parseCredenciais(CRED_EFI_VALIDAS), transporteFalso),
+    /client credentials inválidas/,
+  );
+});
+
+test('efi: criarCobranca monta a cobrança Pix (valor em reais, chave Pix) e devolve QR Code + copia-e-cola', async () => {
+  const chamadas = [];
+  const transporteFalso = async opcoes => {
+    chamadas.push(opcoes);
+    if (opcoes.url.endsWith('/oauth/token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 'token-abc' }) };
+    }
+    if (opcoes.url.endsWith('/v2/cob')) {
+      return { ok: true, status: 200, json: async () => ({ txid: 'TXID123', loc: { id: 555 } }) };
+    }
+    if (opcoes.url.endsWith('/v2/loc/555/qrcode')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ qrcode: '000201...copia-e-cola', imagemQrcode: 'data:image/png;base64,AAAA' }),
+      };
+    }
+    throw new Error(`URL inesperada nesta chamada falsa: ${opcoes.url}`);
+  };
+
+  const r = await criarCobrancaEfi(
+    { chave: CRED_EFI_VALIDAS, valorCentavos: 2500, descricao: 'Recarga — Fulano', referenciaExterna: 'recarga-9' },
+    transporteFalso,
+  );
+
+  assert.equal(r.cobrancaIdExterna, 'TXID123');
+  assert.equal(r.pixCopiaECola, '000201...copia-e-cola');
+  assert.equal(r.qrCodeImagem, 'data:image/png;base64,AAAA');
+
+  const chamadaCob = chamadas.find(c => c.url.endsWith('/v2/cob'));
+  const corpo = JSON.parse(chamadaCob.corpo);
+  assert.equal(corpo.valor.original, '25.00'); // 2500 centavos = R$25,00
+  assert.equal(corpo.chave, 'gestor@empresa.com');
+  assert.deepEqual(corpo.infoAdicionais, [{ nome: 'referencia', valor: 'recarga-9' }]);
+});
+
+test('efi: criarCobranca lança com a mensagem da Efí quando a cobrança é recusada', async () => {
+  const transporteFalso = async opcoes => {
+    if (opcoes.url.endsWith('/oauth/token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 't' }) };
+    }
+    return { ok: false, status: 400, json: async () => ({ mensagem: 'Chave Pix inválida' }) };
+  };
+  await assert.rejects(
+    criarCobrancaEfi(
+      { chave: CRED_EFI_VALIDAS, valorCentavos: 1000, descricao: 'x', referenciaExterna: 'r1' },
+      transporteFalso,
+    ),
+    /Chave Pix inválida/,
+  );
+});
+
+test('efi: extrairIdCobranca lê o txid do primeiro pagamento do webhook', () => {
+  assert.equal(extrairIdEfi({ pix: [{ txid: 'TXID123', valor: '25.00' }] }), 'TXID123');
+  assert.equal(extrairIdEfi({ pix: [] }), null);
+  assert.equal(extrairIdEfi({}), null);
+});
+
+test('efi: consultarCobranca nunca confia no webhook — busca a cobrança de volta com a nossa credencial', async () => {
+  const transporteFalso = async opcoes => {
+    if (opcoes.url.endsWith('/oauth/token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 't' }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: 'CONCLUIDA',
+        valor: { original: '25.00' },
+        infoAdicionais: [{ nome: 'referencia', valor: 'recarga-9' }],
+      }),
+    };
+  };
+  const r = await consultarEfi({ chave: CRED_EFI_VALIDAS, id: 'TXID123' }, transporteFalso);
+  assert.equal(r.pago, true);
+  assert.equal(r.referenciaExterna, 'recarga-9');
+  assert.equal(r.valorCentavos, 2500);
+});
+
+test('efi: consultarCobranca devolve pago=false pra qualquer status que não seja CONCLUIDA', async () => {
+  const transporteFalso = async opcoes => {
+    if (opcoes.url.endsWith('/oauth/token')) {
+      return { ok: true, status: 200, json: async () => ({ access_token: 't' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ status: 'ATIVA', valor: { original: '25.00' } }) };
+  };
+  const r = await consultarEfi({ chave: CRED_EFI_VALIDAS, id: 'TXID123' }, transporteFalso);
+  assert.equal(r.pago, false);
 });

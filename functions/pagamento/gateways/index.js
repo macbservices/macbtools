@@ -10,12 +10,14 @@ import * as mercadopago from './mercadopago.js';
 import * as asaas from './asaas.js';
 import * as pagbank from './pagbank.js';
 import * as stripe from './stripe.js';
+import * as efi from './efi.js';
 
 export const GATEWAYS = {
   [mercadopago.idGateway]: mercadopago,
   [asaas.idGateway]: asaas,
   [pagbank.idGateway]: pagbank,
   [stripe.idGateway]: stripe,
+  [efi.idGateway]: efi,
 };
 
 export function listarGateways() {
@@ -24,6 +26,11 @@ export function listarGateways() {
     nome: g.nomeGateway,
     instrucoes: g.instrucoes,
     usaSegredoWebhook: typeof g.assinaturaValida === 'function' || typeof g.tokenWebhookValido === 'function',
+    // Gateways com credencial só de texto (a maioria) não declaram isto —
+    // a tela usa o campo genérico "Chave de API". A Efí declara porque
+    // precisa de client id/secret/certificado/chave Pix/ambiente, não um
+    // token só.
+    camposExtras: g.camposExtras || null,
   }));
 }
 

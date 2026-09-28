@@ -217,14 +217,60 @@ export default {
               urlRetorno: location.href,
             });
             modal.fechar();
-            if (r.checkoutUrl) window.open(r.checkoutUrl, '_blank', 'noopener');
+            if (r.checkoutUrl) {
+              // Mercado Pago/Asaas/PagBank/Stripe: link de checkout normal.
+              window.open(r.checkoutUrl, '_blank', 'noopener');
+            } else if (r.pixCopiaECola) {
+              // Efí (PIX puro): não tem link — mostra o QR Code e o código
+              // pra colar no app do banco. O saldo só entra depois que o
+              // webhook confirmar o pagamento (não tem "clicar e já era").
+              abrirModalPix(r);
+            }
           } catch (err) {
             servicos.avisar('erro', err?.message || 'Não consegui iniciar a recarga.');
           }
         },
-        'Ir para pagamento',
+        'Iniciar recarga',
       );
       const modal = servicos.ui.modal('Recarregar saldo', form);
+    }
+
+    function abrirModalPix({ qrCodeImagem, pixCopiaECola }) {
+      const caixa = document.createElement('div');
+      caixa.style.cssText = 'text-align:center';
+
+      if (qrCodeImagem) {
+        const img = document.createElement('img');
+        img.src = qrCodeImagem;
+        img.alt = 'QR Code do Pix';
+        img.style.cssText = 'width:220px;height:220px;margin:0 auto 14px';
+        caixa.appendChild(img);
+      }
+
+      const explica = document.createElement('p');
+      explica.className = 'gami-explica';
+      explica.textContent = 'Escaneie o QR Code ou copie o código abaixo no app do seu banco. O saldo entra automaticamente assim que o pagamento for confirmado.';
+      caixa.appendChild(explica);
+
+      const codigo = document.createElement('textarea');
+      codigo.readOnly = true;
+      codigo.value = pixCopiaECola;
+      codigo.className = 'input';
+      codigo.style.cssText = 'width:100%;height:80px;margin:10px 0;font-size:11px;resize:none';
+      caixa.appendChild(codigo);
+
+      const botaoCopiar = servicos.ui.botao('Copiar código Pix', async () => {
+        try {
+          await navigator.clipboard.writeText(pixCopiaECola);
+          servicos.avisar('ok', 'Código copiado.');
+        } catch {
+          codigo.select();
+          servicos.avisar('erro', 'Não consegui copiar sozinho — selecionei o código, use Ctrl+C.');
+        }
+      });
+      caixa.appendChild(botaoCopiar);
+
+      servicos.ui.modal('Pagar com Pix', caixa);
     }
 
     async function abrirModalConvidar() {

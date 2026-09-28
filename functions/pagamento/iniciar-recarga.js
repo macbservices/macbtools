@@ -80,5 +80,14 @@ export const iniciarRecarga = onCall(async request => {
     criadaEm: FieldValue.serverTimestamp(),
   });
 
-  return { checkoutUrl: cobranca.checkoutUrl, recargaId: refRecarga.id };
+  // Gateways de link (Mercado Pago/Asaas/PagBank/Stripe) devolvem
+  // `checkoutUrl`; a Efí (PIX puro, sem link de checkout) devolve
+  // `pixCopiaECola`/`qrCodeImagem` — a tela (macbtools-equipe/module.js)
+  // sabe tratar os dois formatos.
+  return {
+    checkoutUrl: cobranca.checkoutUrl || null,
+    pixCopiaECola: cobranca.pixCopiaECola || null,
+    qrCodeImagem: cobranca.qrCodeImagem || null,
+    recargaId: refRecarga.id,
+  };
 });
