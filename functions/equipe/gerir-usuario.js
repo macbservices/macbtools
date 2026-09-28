@@ -63,11 +63,29 @@ async function carregarEquipe() {
 
 export const atualizarUsuario = onCall(async request => {
   const eu = await assertAdmin(request.auth);
-  const { uid, papel, ativo, empresaId } = request.data || {};
+  const { uid, papel, ativo, empresaId, limiteDisparosDia, precoPorDisparoCentavos } = request.data || {};
   const mudanca = {};
   if (papel !== undefined) mudanca.papel = papel;
   if (ativo !== undefined) mudanca.ativo = ativo === true;
   if (empresaId !== undefined) mudanca.empresaId = empresaId;
+
+  // Cota de disparo (Fase 6 — saldo): só se aplica a gestor/membro que
+  // dispara campanha. `null` em `limiteDisparosDia` significa "sem teto
+  // diário" (só o saldo limita) — por isso `null` é um valor válido aqui, e
+  // não "não veio nada" (checado com `!== undefined`, não truthiness).
+  if (limiteDisparosDia !== undefined) {
+    if (limiteDisparosDia !== null && (!Number.isInteger(limiteDisparosDia) || limiteDisparosDia < 0)) {
+      throw new HttpsError('invalid-argument', 'Limite diário precisa ser um número inteiro (ou vazio para "sem limite").');
+    }
+    mudanca.limiteDisparosDia = limiteDisparosDia;
+  }
+  if (precoPorDisparoCentavos !== undefined) {
+    if (!Number.isInteger(precoPorDisparoCentavos) || precoPorDisparoCentavos < 0) {
+      throw new HttpsError('invalid-argument', 'Preço por disparo precisa ser um número inteiro de centavos.');
+    }
+    mudanca.precoPorDisparoCentavos = precoPorDisparoCentavos;
+  }
+
   if (!Object.keys(mudanca).length) {
     throw new HttpsError('invalid-argument', 'Não veio nenhuma alteração.');
   }

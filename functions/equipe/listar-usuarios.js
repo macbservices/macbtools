@@ -14,8 +14,18 @@ export const listarUsuarios = onCall(async request => {
 
   const snap = await query.get();
   const usuarios = snap.docs.map(d => {
-    const { email, nome, papel, ativo, empresaId } = d.data();
-    return { uid: d.id, email, nome, papel, ativo, empresaId }; // nunca devolve campo que não seja isto — cadastro pode ter metadado interno que a tela não precisa
+    const {
+      email, nome, papel, ativo, empresaId,
+      saldoCentavos, limiteDisparosDia, precoPorDisparoCentavos, disparosHojeContagem,
+    } = d.data();
+    // nunca devolve campo que não seja isto — cadastro pode ter metadado interno que a tela não precisa
+    return {
+      uid: d.id, email, nome, papel, ativo, empresaId,
+      saldoCentavos: saldoCentavos || 0,
+      limiteDisparosDia: limiteDisparosDia ?? null,
+      precoPorDisparoCentavos: precoPorDisparoCentavos || 0,
+      disparosHojeContagem: disparosHojeContagem || 0,
+    };
   });
 
   return { usuarios };

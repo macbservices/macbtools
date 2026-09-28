@@ -5,6 +5,10 @@
 
 const RUBRICA_PAPEL = { admin: 'Administrador', gestor: 'Gestor', membro: 'Membro' };
 
+function formatarReais(centavos) {
+  return ((centavos || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
 export default {
   id: 'macbtools-equipe',
   nome: 'Equipe',
@@ -20,6 +24,9 @@ export default {
 
     caixa.appendChild(servicos.ui.botao('Convidar pessoa', abrirModalConvidar));
 
+    const painelMeuSaldo = document.createElement('div');
+    caixa.appendChild(painelMeuSaldo);
+
     const lista = document.createElement('div');
     caixa.appendChild(lista);
 
@@ -32,6 +39,7 @@ export default {
 
       try {
         const { usuarios } = await servicos.servidor('listarUsuarios', {});
+        desenharMeuSaldo(usuarios.find(u => u.uid === servicos.usuario.uid));
         desenharLista(usuarios);
       } catch (err) {
         servicos.ui.limpar(lista);
@@ -40,6 +48,39 @@ export default {
         erro.textContent = err?.message || 'Não consegui carregar a equipe.';
         lista.appendChild(erro);
       }
+    }
+
+    // Só o gestor logado vê isto — é a resposta direta pra "quanto devo
+    // pagar": mostra o preço por disparo e o limite que o ADMIN configurou
+    // pra ele, o saldo atual, e um jeito de recarregar. Some inteiro se a
+    // conta não tem cota configurada (admin, ou gestor sem preço definido
+    // ainda) — não faz sentido mostrar "saldo: R$0,00" pra quem nem é
+    // cobrado.
+    function desenharMeuSaldo(eu) {
+      servicos.ui.limpar(painelMeuSaldo);
+      if (!eu || eu.papel !== 'gestor' || !eu.precoPorDisparoCentavos) return;
+
+      const cartao = document.createElement('div');
+      cartao.className = 'card';
+      cartao.style.marginBottom = '18px';
+
+      const h = document.createElement('h3');
+      h.textContent = 'Meu saldo de disparo';
+      cartao.appendChild(h);
+
+      const p = document.createElement('p');
+      p.style.cssText = 'line-height:1.7';
+      const restanteHoje =
+        eu.limiteDisparosDia == null ? 'sem limite diário' : `${Math.max(0, eu.limiteDisparosDia - (eu.disparosHojeContagem || 0))} de ${eu.limiteDisparosDia} restantes hoje`;
+      p.append(
+        document.createTextNode(`Saldo atual: `),
+        Object.assign(document.createElement('strong'), { textContent: formatarReais(eu.saldoCentavos) }),
+        document.createElement('br'),
+        document.createTextNode(`Preço por disparo: ${formatarReais(eu.precoPorDisparoCentavos)} · ${restanteHoje}`),
+      );
+      cartao.appendChild(p);
+      cartao.appendChild(servicos.ui.botao('Recarregar saldo', abrirModalRecarregar));
+      painelMeuSaldo.appendChild(cartao);
     }
 
     function desenharLista(usuarios) {
@@ -53,12 +94,16 @@ export default {
       }
 
       const t = servicos.ui.tabela(
-        ['Nome', 'Email', 'Papel', 'Status', ''],
+        ['Nome', 'Email', 'Papel', 'Status', 'Cota de disparo', ''],
         usuarios.map(u => ({
           Nome: u.nome,
           Email: u.email,
           Papel: RUBRICA_PAPEL[u.papel] || u.papel,
           Status: u.ativo ? 'Ativo' : 'Desativado',
+          'Cota de disparo':
+            u.papel === 'gestor' && u.precoPorDisparoCentavos
+              ? `${formatarReais(u.precoPorDisparoCentavos)}/disparo · ${u.limiteDisparosDia == null ? 'sem limite' : `${u.limiteDisparosDia}/dia`} · saldo ${formatarReais(u.saldoCentavos)}`
+              : (u.papel === 'gestor' ? 'sem cota definida' : '—'),
           '': '',
         })),
       );
@@ -72,6 +117,11 @@ export default {
           eu.textContent = '(você)';
           ultimaCelula.appendChild(eu);
           return; // ninguém altera a própria conta — mesma trava do servidor (motivoDoBloqueio)
+        }
+        if (u.papel === 'gestor') {
+          ultimaCelula.appendChild(
+            servicos.ui.botao('Definir cota', () => abrirModalDefinirCota(u), 'secundario'),
+          );
         }
         ultimaCelula.append(
           servicos.ui.botao(u.ativo ? 'Desativar' : 'Reativar', () => alternarAtivo(u), 'secundario'),
@@ -125,6 +175,56 @@ export default {
         'Salvar',
       );
       const modal = servicos.ui.modal(`Trocar papel — ${u.nome}`, form);
+    }
+
+    // Preço em REAIS na tela (é como o admin pensa em dinheiro), convertido
+    // pra CENTAVOS só na hora de mandar pro servidor — o servidor só aceita
+    // inteiro, de propósito (dinheiro em ponto flutuante é fonte clássica de
+    // bug de centavo perdido).
+    async function abrirModalDefinirCota(u) {
+      const form = servicos.ui.form(
+        [
+          { nome: 'limiteDisparosDia', rotulo: 'Limite de disparos por dia (deixe vazio para sem limite)' },
+          { nome: 'precoPorDisparoReais', rotulo: 'Preço por disparo, em reais (ex.: 0.10)' },
+        ],
+        async dados => {
+          try {
+            const mudanca = { uid: u.uid };
+            mudanca.limiteDisparosDia = dados.limiteDisparosDia === '' ? null : parseInt(dados.limiteDisparosDia, 10);
+            if (dados.precoPorDisparoReais !== '') {
+              mudanca.precoPorDisparoCentavos = Math.round(Number(dados.precoPorDisparoReais) * 100);
+            }
+            await servicos.servidor('atualizarUsuario', mudanca);
+            modal.fechar();
+            servicos.avisar('ok', `Cota de ${u.nome} atualizada.`);
+            await carregarEDesenhar();
+          } catch (err) {
+            servicos.avisar('erro', err?.message || 'Não consegui salvar a cota.');
+          }
+        },
+        'Salvar',
+      );
+      const modal = servicos.ui.modal(`Definir cota — ${u.nome}`, form);
+    }
+
+    async function abrirModalRecarregar() {
+      const form = servicos.ui.form(
+        [{ nome: 'valorReais', rotulo: 'Valor da recarga, em reais (mínimo R$10)' }],
+        async dados => {
+          try {
+            const r = await servicos.servidor('iniciarRecarga', {
+              valorReais: Number(dados.valorReais),
+              urlRetorno: location.href,
+            });
+            modal.fechar();
+            if (r.checkoutUrl) window.open(r.checkoutUrl, '_blank', 'noopener');
+          } catch (err) {
+            servicos.avisar('erro', err?.message || 'Não consegui iniciar a recarga.');
+          }
+        },
+        'Ir para pagamento',
+      );
+      const modal = servicos.ui.modal('Recarregar saldo', form);
     }
 
     async function abrirModalConvidar() {

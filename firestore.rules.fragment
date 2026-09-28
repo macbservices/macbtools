@@ -141,7 +141,7 @@ function temRegraPropria(colecao) {
     'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
     'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
     'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
-    'anuncios', 'ajuda', 'arquivos', 'chats', 'faturas'
+    'anuncios', 'ajuda', 'arquivos', 'chats', 'faturas', 'config', 'recargas'
   ];
 }
 
@@ -344,6 +344,28 @@ match /dados/app/chats/{chatId} {
 // mesmo jeito que ignora todas as outras.
 match /dados/app/faturas/{id} {
   allow read: if ehAdmin();
+  allow write: if false;
+}
+
+// Fase 6 — pagamento (gateway conectado + saldo dos gestores).
+//
+// `config/pagamento` diz QUAL gateway está ativo e a pista de 4 caracteres
+// da chave (nunca a chave em si — essa mora só no Secret Manager, ver
+// functions/_lib/cofre.js) — mesma régua de "config/faturamento": só admin,
+// e mesmo assim é escrito exclusivamente por `conectarGateway` (Admin SDK).
+match /dados/app/config/pagamento {
+  allow read: if ehAdmin();
+  allow write: if false;
+}
+
+// `recargas`: é dinheiro do PRÓPRIO gestor — ele lê o histórico das suas
+// (pra saber se já caiu), admin lê de qualquer um (mesma régua de
+// `faturas`). Criado por `iniciarRecarga`, confirmado por
+// `webhookPagamento` — as duas só por Admin SDK, nunca escrita do client
+// (é exatamente o caminho que credita saldo; se o client pudesse escrever
+// aqui, poderia se autodeclarar "pago" sem ter pago nada).
+match /dados/app/recargas/{id} {
+  allow read: if ehAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
   allow write: if false;
 }
 

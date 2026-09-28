@@ -81,3 +81,11 @@ export {
 // Fase 6 (financeiro) — sem gateway conectado ainda, ver
 // functions/financeiro/gerir-fatura.js.
 export { criarFaturaManual, marcarFaturaComoPaga } from './financeiro/gerir-fatura.js';
+
+// Fase 6 (pagamento) — gateway de pagamento (qualquer um dos suportados,
+// ver functions/pagamento/gateways/) + saldo dos gestores, descontado por
+// disparo enviado (ver functions/campanhas/despachar-campanhas.js).
+export { conectarGateway } from './pagamento/conectar-gateway.js';
+export { statusGateway } from './pagamento/status-gateway.js';
+export { iniciarRecarga } from './pagamento/iniciar-recarga.js';
+export { webhookPagamento } from './pagamento/webhook-pagamento.js';

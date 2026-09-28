@@ -16,6 +16,7 @@ import {
   selecionarLoteDeEnvios,
   campanhaEstaConcluida,
   resolverVariaveisDoContato,
+  quantosEnviosPermitidos,
 } from './pipeline.js';
 
 export const despacharCampanhas = onSchedule('every 1 minutes', async () => {
@@ -133,8 +134,8 @@ async function despacharLoteDaCampanha(db, campanha) {
     .where('status', '==', 'pendente')
     .get();
   const pendentes = pendentesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-  const lote = selecionarLoteDeEnvios(pendentes);
-  if (!lote.length) return;
+  const loteTotal = selecionarLoteDeEnvios(pendentes);
+  if (!loteTotal.length) return;
 
   const conexaoSnap = await db.doc(`dados/app/conexoes/${campanha.conexaoId}`).get();
   const conexao = conexaoSnap.data();
@@ -144,6 +145,27 @@ async function despacharLoteDaCampanha(db, campanha) {
     return;
   }
 
+  // Trava de saldo/cota (Fase 6): só se aplica a campanha de GESTOR com
+  // preço configurado — ver quantosEnviosPermitidos. `criadoPor` vem de
+  // `gerir-campanha.js` (é sempre quem chamou `criarCampanha`).
+  const gestorSnap = await db.doc(`usuarios/${campanha.criadoPor}`).get();
+  const gestor = gestorSnap.exists ? { uid: gestorSnap.id, ...gestorSnap.data() } : null;
+  const hojeISO = new Date().toISOString().slice(0, 10);
+  const { permitidos, motivoBloqueio } = quantosEnviosPermitidos({
+    gestor,
+    tamanhoDoLote: loteTotal.length,
+    hojeISO,
+  });
+
+  if (permitidos === 0) {
+    // NÃO marca como falhou/resolvido — fica pendente pra ser retomado
+    // sozinho assim que o gestor recarregar ou o dia virar. Loga uma vez
+    // por tick só pra não sumir do radar, sem virar spam de log.
+    console.warn(`CAMPANHAS: ${campanha.id} pausada por cota do gestor (${motivoBloqueio}).`);
+    return;
+  }
+  const lote = loteTotal.slice(0, permitidos);
+
   const token = await lerSegredo(segredoTokenConexao(campanha.conexaoId));
 
   let resolvidosNesteLote = 0;
@@ -151,6 +173,19 @@ async function despacharLoteDaCampanha(db, campanha) {
     // eslint-disable-next-line no-await-in-loop
     await despacharUmEnvio(db, { conexao, token, envio });
     resolvidosNesteLote += 1;
+  }
+
+  // Debita saldo/cota do gestor de UMA VEZ pelo lote inteiro (não por
+  // envio) — mais barato, e correto porque o despacho inteiro roda sem
+  // paralelismo (um `await` por vez, ver `despacharEnviosPendentes`).
+  if (gestor && gestor.papel === 'gestor' && gestor.precoPorDisparoCentavos) {
+    // eslint-disable-next-line no-await-in-loop
+    await debitarCotaDoGestor(db, {
+      uid: gestor.uid,
+      hojeISO,
+      quantidade: resolvidosNesteLote,
+      precoPorDisparoCentavos: gestor.precoPorDisparoCentavos,
+    });
   }
 
   const campanhaAtualizada = {
@@ -169,6 +204,26 @@ async function despacharLoteDaCampanha(db, campanha) {
       finalizadaEm: FieldValue.serverTimestamp(),
     });
   }
+}
+
+// Debita o lote inteiro numa transação: lê o contador de hoje, reseta se a
+// data gravada não é hoje (mesmo raciocínio de `disparosJaFeitosHoje` em
+// pipeline.js), soma a quantidade enviada, e desconta o saldo. Uma
+// transação por LOTE, não por envio — ver comentário em
+// `despacharLoteDaCampanha`.
+async function debitarCotaDoGestor(db, { uid, hojeISO, quantidade, precoPorDisparoCentavos }) {
+  const ref = db.doc(`usuarios/${uid}`);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const atual = snap.data();
+    const jaFeitosHoje = atual.disparosHojeData === hojeISO ? (atual.disparosHojeContagem || 0) : 0;
+    tx.update(ref, {
+      disparosHojeData: hojeISO,
+      disparosHojeContagem: jaFeitosHoje + quantidade,
+      saldoCentavos: FieldValue.increment(-(quantidade * precoPorDisparoCentavos)),
+    });
+  });
 }
 
 async function despacharUmEnvio(db, { conexao, token, envio }) {

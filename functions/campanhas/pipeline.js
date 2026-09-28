@@ -40,3 +40,44 @@ export function resolverVariaveisDoContato(texto, contato) {
     .replaceAll('{nome}', contato?.nome || '')
     .replaceAll('{numero}', contato?.numero || '');
 }
+
+// ===========================================================================
+// COTA DE DISPARO DO GESTOR (Fase 6 — saldo)
+// ===========================================================================
+//
+// OPT-IN por gestor: enquanto o admin não define `precoPorDisparoCentavos`
+// pra alguém, essa pessoa dispara sem restrição — o mesmo comportamento de
+// antes desta feature existir. Só quando o admin liga um preço é que saldo e
+// limite diário passam a valer. Admin nunca é restringido por esta cota,
+// mesmo que tenha esses campos preenchidos por engano.
+//
+// "Hoje" é comparado por STRING de data (não por um job de meia-noite): se
+// a data gravada no contador não bate com a de hoje, hoje começou com zero
+// — mesmo raciocínio de "a regra do banco compara a data a cada leitura" já
+// usado pra expiração de acesso no resto do sistema.
+export function disparosJaFeitosHoje(gestor, hojeISO) {
+  if (gestor?.disparosHojeData !== hojeISO) return 0;
+  return gestor?.disparosHojeContagem || 0;
+}
+
+// Quantos envios do lote esta campanha pode efetivamente mandar AGORA, dado
+// o saldo e o limite diário restantes do gestor dono dela. `Infinity` em
+// qualquer dos dois significa "sem teto desse lado" — `Math.min` resolve
+// sozinho quando os dois (ou nenhum) tetos existem.
+export function quantosEnviosPermitidos({ gestor, tamanhoDoLote, hojeISO }) {
+  const precoPorDisparo = gestor?.precoPorDisparoCentavos;
+  if (!gestor || gestor.papel !== 'gestor' || !precoPorDisparo) {
+    return { permitidos: tamanhoDoLote, motivoBloqueio: null };
+  }
+
+  const jaFeitosHoje = disparosJaFeitosHoje(gestor, hojeISO);
+  const restanteLimiteDiario =
+    gestor.limiteDisparosDia == null ? Infinity : Math.max(0, gestor.limiteDisparosDia - jaFeitosHoje);
+  const restanteSaldo = Math.floor((gestor.saldoCentavos || 0) / precoPorDisparo);
+
+  const permitidos = Math.min(tamanhoDoLote, restanteLimiteDiario, restanteSaldo);
+  if (permitidos > 0) return { permitidos, motivoBloqueio: null };
+
+  const motivoBloqueio = restanteSaldo <= 0 ? 'saldo insuficiente' : 'limite diário de disparos atingido';
+  return { permitidos: 0, motivoBloqueio };
+}

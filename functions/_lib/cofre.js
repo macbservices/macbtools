@@ -173,3 +173,19 @@ export function segredoChaveIA(promptId) {
 export function segredoAppSecretConexao(conexaoId) {
   return `macbtools-conexao-${conexaoId}-app-secret`;
 }
+
+// A chave de API do gateway de pagamento conectado (Fase 6) — um segredo por
+// gateway, não um só, porque trocar de gateway não pode apagar a chave do
+// anterior sem querer, e porque cada um tem formato de chave diferente.
+export function segredoChaveGateway(gatewayId) {
+  return `macbtools-gateway-${gatewayId}-chave`;
+}
+
+// Segredo usado para CONFERIR a assinatura do webhook daquele gateway
+// (quando o gateway suporta assinatura — Mercado Pago e Stripe suportam;
+// Asaas usa um token de cabeçalho fixo, que também mora aqui). Nome
+// separado da chave de API de propósito: são credenciais diferentes, uma
+// cobra, a outra só confirma que quem chamou o webhook foi o gateway.
+export function segredoWebhookGateway(gatewayId) {
+  return `macbtools-gateway-${gatewayId}-webhook`;
+}

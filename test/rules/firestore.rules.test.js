@@ -175,6 +175,65 @@ test('admin lê faturas', async () => {
 });
 
 // ===========================================================================
+// Pagamento (gateway conectado + saldo dos gestores) — Fase 6
+// ===========================================================================
+
+test('gestor NÃO lê dados/app/config/pagamento — é o gateway conectado, só admin', async () => {
+  await semear({
+    'usuarios/gestor-e1': { papel: 'gestor', ativo: true, empresaId: 'empresa-1' },
+    'dados/app/config/pagamento': { gatewayAtivo: 'mercadopago', chaveHint: '•••• 1234' },
+  });
+  await assertFails(como('gestor-e1').doc('dados/app/config/pagamento').get());
+});
+
+test('admin lê dados/app/config/pagamento', async () => {
+  await semear({
+    'usuarios/admin-1': { papel: 'admin', ativo: true },
+    'dados/app/config/pagamento': { gatewayAtivo: 'mercadopago', chaveHint: '•••• 1234' },
+  });
+  await assertSucceeds(como('admin-1').doc('dados/app/config/pagamento').get());
+});
+
+test('ninguém escreve em dados/app/config/pagamento pelo client, nem admin — só conectarGateway (Cloud Function)', async () => {
+  await semear({ 'usuarios/admin-1': { papel: 'admin', ativo: true } });
+  await assertFails(
+    como('admin-1').doc('dados/app/config/pagamento').set({ gatewayAtivo: 'stripe' }),
+  );
+});
+
+test('gestor lê a PRÓPRIA recarga', async () => {
+  await semear({
+    'usuarios/gestor-e1': { papel: 'gestor', ativo: true, empresaId: 'empresa-1' },
+    'dados/app/recargas/r1': { uid: 'gestor-e1', valorCentavos: 2000, status: 'pendente' },
+  });
+  await assertSucceeds(como('gestor-e1').doc('dados/app/recargas/r1').get());
+});
+
+test('gestor NÃO lê recarga de OUTRO gestor, mesmo da mesma empresa', async () => {
+  await semear({
+    'usuarios/gestor-e1': { papel: 'gestor', ativo: true, empresaId: 'empresa-1' },
+    'usuarios/gestor-e1-b': { papel: 'gestor', ativo: true, empresaId: 'empresa-1' },
+    'dados/app/recargas/r1': { uid: 'gestor-e1-b', valorCentavos: 2000, status: 'pendente' },
+  });
+  await assertFails(como('gestor-e1').doc('dados/app/recargas/r1').get());
+});
+
+test('admin lê recarga de qualquer gestor', async () => {
+  await semear({
+    'usuarios/admin-1': { papel: 'admin', ativo: true },
+    'dados/app/recargas/r1': { uid: 'gestor-qualquer', valorCentavos: 2000, status: 'pendente' },
+  });
+  await assertSucceeds(como('admin-1').doc('dados/app/recargas/r1').get());
+});
+
+test('ninguém escreve em dados/app/recargas pelo client, nem admin — só iniciarRecarga/webhookPagamento (Cloud Function)', async () => {
+  await semear({ 'usuarios/gestor-e1': { papel: 'gestor', ativo: true, empresaId: 'empresa-1' } });
+  await assertFails(
+    como('gestor-e1').doc('dados/app/recargas/r-forjada').set({ uid: 'gestor-e1', status: 'confirmada', valorCentavos: 999999999 }),
+  );
+});
+
+// ===========================================================================
 // "Login vencido" — acessoDaEmpresaNoPrazo()
 // ===========================================================================
 
