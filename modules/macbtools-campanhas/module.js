@@ -134,9 +134,23 @@ export default {
         servicos.avisar('erro', 'Cadastre uma lista de contatos antes de criar uma campanha.');
         return;
       }
-      const conexoesCloudApi = conexoesCache.filter(c => c.tipo === 'cloudapi');
+      // `conexoesPermitidas` é do próprio usuário logado (servicos.usuario é
+      // o doc de usuarios/{uid} carregado na sessão) — null/ausente significa
+      // "todas as da empresa" (padrão), o mesmo opt-in do saldo/cota. Isto é
+      // só a tela: o servidor confere de novo em criarCampanha
+      // (conexaoPermitida, gerir-campanha.js) — esconder aqui evita a pessoa
+      // escolher e só descobrir que não pode no aviso de erro do envio.
+      const permitidas = servicos.usuario.conexoesPermitidas;
+      const conexoesCloudApi = conexoesCache
+        .filter(c => c.tipo === 'cloudapi')
+        .filter(c => permitidas == null || permitidas.includes(c.id));
       if (!conexoesCloudApi.length) {
-        servicos.avisar('erro', 'Cadastre uma conexão API Oficial antes de criar uma campanha.');
+        servicos.avisar(
+          'erro',
+          permitidas == null
+            ? 'Cadastre uma conexão API Oficial antes de criar uma campanha.'
+            : 'Você não tem nenhuma conexão liberada pra disparar campanha. Peça para um administrador liberar em Equipe.',
+        );
         return;
       }
 

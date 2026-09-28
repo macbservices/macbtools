@@ -22,7 +22,11 @@ export default {
     titulo.textContent = 'Equipe';
     caixa.appendChild(titulo);
 
-    caixa.appendChild(servicos.ui.botao('Convidar pessoa', abrirModalConvidar));
+    // criarUsuario também exige admin no servidor — mesmo motivo da linha
+    // de ações da tabela, mais abaixo.
+    if (servicos.usuario.papel === 'admin') {
+      caixa.appendChild(servicos.ui.botao('Convidar pessoa', abrirModalConvidar));
+    }
 
     const painelMeuSaldo = document.createElement('div');
     caixa.appendChild(painelMeuSaldo);
@@ -108,6 +112,14 @@ export default {
         })),
       );
 
+      // Todo botão desta linha chama uma função que exige admin no servidor
+      // (atualizarUsuario/removerUsuario/creditarSaldoManual — ver
+      // assertAdmin em cada uma). Um gestor pode abrir esta tela (vê a
+      // própria equipe), mas mostrar botões que o servidor vai recusar é
+      // convidar pra um erro de permissão sem explicação — por isso a
+      // linha inteira de ações só é desenhada pra quem é admin de verdade.
+      const souAdmin = servicos.usuario.papel === 'admin';
+
       const linhas = t.querySelectorAll('tbody tr');
       usuarios.forEach((u, i) => {
         const ultimaCelula = linhas[i].lastElementChild;
@@ -118,10 +130,13 @@ export default {
           ultimaCelula.appendChild(eu);
           return; // ninguém altera a própria conta — mesma trava do servidor (motivoDoBloqueio)
         }
+        if (!souAdmin) return; // gestor vê a equipe, não administra ela
+
         if (u.papel === 'gestor') {
           ultimaCelula.append(
             servicos.ui.botao('Definir cota', () => abrirModalDefinirCota(u), 'secundario'),
             servicos.ui.botao('Recarga manual', () => abrirModalRecargaManual(u), 'secundario'),
+            servicos.ui.botao('Conexões permitidas', () => abrirModalConexoesPermitidas(u), 'secundario'),
           );
         }
         ultimaCelula.append(
@@ -234,6 +249,84 @@ export default {
         'Creditar',
       );
       const modal = servicos.ui.modal(`Recarga manual — ${u.nome}`, form);
+    }
+
+    // Quais números (conexões da API Oficial) este gestor pode escolher ao
+    // criar campanha. "Todas" é o padrão (null) — o gestor enxerga o que a
+    // empresa tem, sem o admin precisar mexer em nada. Marcar conexões
+    // específicas troca pra uma lista fechada; desmarcar tudo bloqueia o
+    // gestor de disparar por qualquer uma (estado deliberado, não um bug).
+    async function abrirModalConexoesPermitidas(u) {
+      let conexoes;
+      try {
+        conexoes = await servicos.db.listarOnde('conexoes', 'empresaId', [u.empresaId]);
+      } catch (err) {
+        servicos.avisar('erro', err?.message || 'Não consegui carregar as conexões desta empresa.');
+        return;
+      }
+
+      const caixa = document.createElement('div');
+
+      if (!conexoes.length) {
+        const p = document.createElement('p');
+        p.className = 'gami-explica';
+        p.textContent = 'Esta empresa ainda não tem nenhuma conexão cadastrada.';
+        caixa.appendChild(p);
+        servicos.ui.modal(`Conexões permitidas — ${u.nome}`, caixa);
+        return;
+      }
+
+      const linha = texto => {
+        const l = document.createElement('label');
+        l.style.cssText = 'display:flex;align-items:center;gap:9px;margin:7px 0;font-weight:400;cursor:pointer';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.style.cssText = 'width:16px;height:16px;flex:none';
+        l.append(cb, document.createTextNode(texto));
+        caixa.appendChild(l);
+        return cb;
+      };
+
+      const todas = linha('Todas as conexões (padrão — inclui as que forem criadas depois)');
+      todas.checked = u.conexoesPermitidas == null;
+
+      const caixasConexao = conexoes.map(c => {
+        const cb = linha(`${c.nome || c.id}${c.tipo === 'cloudapi' ? '' : ' (não é API Oficial — não vale pra campanha)'}`);
+        cb.checked = Array.isArray(u.conexoesPermitidas) && u.conexoesPermitidas.includes(c.id);
+        cb.dataset.conexaoId = c.id;
+        return cb;
+      });
+
+      todas.addEventListener('change', () => {
+        if (todas.checked) for (const cb of caixasConexao) cb.checked = false;
+      });
+      for (const cb of caixasConexao) {
+        cb.addEventListener('change', () => {
+          if (cb.checked) todas.checked = false;
+        });
+      }
+
+      const acoes = document.createElement('div');
+      acoes.style.cssText = 'display:flex;gap:10px;margin-top:14px';
+      const salvar = servicos.ui.botao('Salvar', async () => {
+        const conexoesPermitidas = todas.checked
+          ? null
+          : caixasConexao.filter(cb => cb.checked).map(cb => cb.dataset.conexaoId);
+        salvar.disabled = true;
+        try {
+          await servicos.servidor('atualizarUsuario', { uid: u.uid, conexoesPermitidas });
+          modal.fechar();
+          servicos.avisar('ok', `Conexões de ${u.nome} atualizadas.`);
+        } catch (err) {
+          servicos.avisar('erro', err?.message || 'Não consegui salvar.');
+        } finally {
+          salvar.disabled = false;
+        }
+      });
+      acoes.append(salvar, servicos.ui.botao('Cancelar', () => modal.fechar(), 'secundario'));
+      caixa.appendChild(acoes);
+
+      const modal = servicos.ui.modal(`Conexões permitidas — ${u.nome}`, caixa);
     }
 
     async function abrirModalRecarregar() {

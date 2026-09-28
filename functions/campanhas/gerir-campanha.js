@@ -37,6 +37,19 @@ export function validarCampanha(
   return erros;
 }
 
+// Pura: quais conexões (números da API Oficial) este gestor pode usar pra
+// disparar campanha. `null`/ausente em `conexoesPermitidas` = "todas as da
+// empresa dele" (mesmo padrão opt-in do saldo/cota — ver
+// quantosEnviosPermitidos em pipeline.js): sem o admin restringir nada, o
+// gestor enxerga o que a empresa tem. Um array (mesmo vazio) é escolha
+// deliberada do admin em Equipe → "Conexões permitidas". Admin nunca é
+// restringido — ele administra a instalação inteira.
+export function conexaoPermitida(usuario, conexaoId) {
+  if (!usuario || usuario.papel === 'admin') return true;
+  if (usuario.conexoesPermitidas == null) return true;
+  return usuario.conexoesPermitidas.includes(conexaoId);
+}
+
 // Pura: acha, entre os modelos aprovados que a Meta devolveu pra essa
 // conexão, se o escolhido tem cabeçalho de imagem. `null` quando o modelo
 // nem foi achado (a lista pode ter mudado entre o navegador carregar e o
@@ -95,6 +108,13 @@ export const criarCampanha = onCall(async request => {
     throw new HttpsError('invalid-argument', 'empresaId, conexaoId e listaId são obrigatórios.');
   }
   const usuario = await assertGestorDaEmpresa(request.auth, empresaId);
+
+  if (!conexaoPermitida(usuario, conexaoId)) {
+    throw new HttpsError(
+      'permission-denied',
+      'Você não tem permissão pra disparar por esta conexão. Peça para um administrador liberar em Equipe.',
+    );
+  }
 
   const tipo = tipoDisparo || 'texto';
   const programadaParaMs = Number(programadaPara);

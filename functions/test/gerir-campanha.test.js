@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { validarCampanha, modeloExigeImagemNoCabecalho, validarParametrosDoCorpo } from '../campanhas/gerir-campanha.js';
+import { validarCampanha, modeloExigeImagemNoCabecalho, validarParametrosDoCorpo, conexaoPermitida } from '../campanhas/gerir-campanha.js';
 
 const AGORA = new Date('2026-01-01T12:00:00Z').getTime();
 const FUTURO = AGORA + 60 * 60 * 1000;
@@ -114,4 +114,24 @@ test('validarParametrosDoCorpo: passa com a quantidade certa, todos preenchidos'
 test('validarParametrosDoCorpo: rejeita quando não manda array nenhum mas o modelo exige', () => {
   const erros = validarParametrosDoCorpo(1, undefined);
   assert.ok(erros.some(e => e.includes('exatamente 1')));
+});
+
+// ---------- conexaoPermitida (quais números o gestor pode usar) ----------
+
+test('conexaoPermitida: sem conexoesPermitidas definido, gestor usa qualquer conexão da empresa (opt-in)', () => {
+  assert.equal(conexaoPermitida({ papel: 'gestor' }, 'conexao-1'), true);
+});
+
+test('conexaoPermitida: admin nunca é restringido, mesmo com conexoesPermitidas vazio', () => {
+  assert.equal(conexaoPermitida({ papel: 'admin', conexoesPermitidas: [] }, 'conexao-1'), true);
+});
+
+test('conexaoPermitida: array vazio é bloqueio deliberado (nenhuma conexão liberada)', () => {
+  assert.equal(conexaoPermitida({ papel: 'gestor', conexoesPermitidas: [] }, 'conexao-1'), false);
+});
+
+test('conexaoPermitida: libera só as conexões que estão na lista', () => {
+  const usuario = { papel: 'gestor', conexoesPermitidas: ['conexao-1', 'conexao-2'] };
+  assert.equal(conexaoPermitida(usuario, 'conexao-1'), true);
+  assert.equal(conexaoPermitida(usuario, 'conexao-3'), false);
 });

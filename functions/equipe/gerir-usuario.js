@@ -63,7 +63,10 @@ async function carregarEquipe() {
 
 export const atualizarUsuario = onCall(async request => {
   const eu = await assertAdmin(request.auth);
-  const { uid, papel, ativo, empresaId, limiteDisparosDia, precoPorDisparoCentavos } = request.data || {};
+  const {
+    uid, papel, ativo, empresaId,
+    limiteDisparosDia, precoPorDisparoCentavos, conexoesPermitidas,
+  } = request.data || {};
   const mudanca = {};
   if (papel !== undefined) mudanca.papel = papel;
   if (ativo !== undefined) mudanca.ativo = ativo === true;
@@ -84,6 +87,19 @@ export const atualizarUsuario = onCall(async request => {
       throw new HttpsError('invalid-argument', 'Preço por disparo precisa ser um número inteiro de centavos.');
     }
     mudanca.precoPorDisparoCentavos = precoPorDisparoCentavos;
+  }
+
+  // Quais conexões (números da API Oficial) este gestor pode usar pra
+  // campanha — `null` significa "todas as da empresa dele" (o gestor é,
+  // via de regra, o próprio cliente que compra o serviço; sem restrição
+  // definida, ele enxerga o que a empresa tem). Array (mesmo vazio) é uma
+  // escolha deliberada do admin, checado em `conexaoPermitida()`
+  // (functions/campanhas/gerir-campanha.js).
+  if (conexoesPermitidas !== undefined) {
+    if (conexoesPermitidas !== null && !Array.isArray(conexoesPermitidas)) {
+      throw new HttpsError('invalid-argument', 'conexoesPermitidas precisa ser uma lista (ou vazio para "todas").');
+    }
+    mudanca.conexoesPermitidas = conexoesPermitidas;
   }
 
   if (!Object.keys(mudanca).length) {

@@ -17,6 +17,7 @@ export const listarUsuarios = onCall(async request => {
     const {
       email, nome, papel, ativo, empresaId,
       saldoCentavos, limiteDisparosDia, precoPorDisparoCentavos, disparosHojeContagem,
+      conexoesPermitidas,
     } = d.data();
     // nunca devolve campo que não seja isto — cadastro pode ter metadado interno que a tela não precisa
     return {
@@ -25,6 +26,7 @@ export const listarUsuarios = onCall(async request => {
       limiteDisparosDia: limiteDisparosDia ?? null,
       precoPorDisparoCentavos: precoPorDisparoCentavos || 0,
       disparosHojeContagem: disparosHojeContagem || 0,
+      conexoesPermitidas: conexoesPermitidas ?? null,
     };
   });
 
