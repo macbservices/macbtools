@@ -237,7 +237,6 @@ export default {
         [
           { nome: 'nome', rotulo: 'Nome (ex.: confirmacao_pedido)' },
           { nome: 'idioma', rotulo: 'Idioma (ex.: pt_BR)' },
-          { nome: 'categoria', rotulo: 'Categoria (MARKETING, UTILITY ou AUTHENTICATION)' },
           { nome: 'corpo', rotulo: 'Corpo (use {{1}}, {{2}}... pra variáveis)' },
           {
             nome: 'exemplo',
@@ -253,7 +252,7 @@ export default {
               conexaoId: conexao.id,
               nome: dados.nome,
               idioma: dados.idioma,
-              categoria: dados.categoria,
+              categoria: selCategoria.value,
               corpo: dados.corpo,
               exemplo,
             });
@@ -266,6 +265,45 @@ export default {
         },
         'Enviar pra aprovação da Meta',
       );
+
+      // A categoria decide como a Meta cobra e modera o modelo — escolha,
+      // não texto livre, pra ninguém digitar errado e a Meta rejeitar sem
+      // dizer por quê. As três são as únicas que a Meta aceita (ver
+      // CATEGORIAS_VALIDAS em functions/whatsapp-cloud/gerir-modelo.js).
+      const CATEGORIAS = [
+        {
+          valor: 'MARKETING',
+          rotulo: 'Marketing',
+          explica: 'Promoção, novidade, campanha — qualquer coisa que não seja puramente informativa. É a mais cara e a única que a Meta deixa a pessoa se descadastrar.',
+        },
+        {
+          valor: 'UTILITY',
+          rotulo: 'Utilitário',
+          explica: 'Atualização de algo que a pessoa já pediu ou já tem com você: confirmação de pedido, aviso de entrega, lembrete de cobrança.',
+        },
+        {
+          valor: 'AUTHENTICATION',
+          rotulo: 'Autenticação',
+          explica: 'Só código de verificação (OTP) — formato fixo, a Meta não aceita texto livre nessa categoria.',
+        },
+      ];
+      const wCategoria = document.createElement('div');
+      wCategoria.className = 'campo';
+      const lblCategoria = document.createElement('label');
+      lblCategoria.textContent = 'Categoria';
+      const selCategoria = document.createElement('select');
+      selCategoria.className = 'input';
+      for (const c of CATEGORIAS) {
+        const o = document.createElement('option');
+        o.value = c.valor;
+        o.textContent = `${c.rotulo} — ${c.explica}`;
+        selCategoria.appendChild(o);
+      }
+      wCategoria.append(lblCategoria, selCategoria);
+      // Logo depois de "Idioma" (2º campo do form), antes do corpo — mesma
+      // ordem que a Meta pede na tela dela.
+      form.insertBefore(wCategoria, form.children[2]);
+
       conteudo.appendChild(form);
 
       servicos.ui.modal(`Modelos de mensagem — ${conexao.nome}`, conteudo);
