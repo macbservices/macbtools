@@ -67,17 +67,32 @@ const useWhatsApps = () => {
 
   useEffect(() => {
     setLoading(true);
-    const fetchSession = async () => {
+    // WhatsAppsProvider fica DENTRO do AuthProvider em routes/index.js - e no
+    // React, efeitos de componentes filhos rodam antes dos efeitos do pai.
+    // Isso significa que essa busca roda antes do useAuth.js registrar o
+    // interceptor que anexa o token, e antes da renovação de token dele
+    // terminar - a chamada abaixo NÃO pode depender de nenhum dos dois.
+    // Por isso o header vai anexado manualmente aqui, e há 1 nova tentativa
+    // depois de um instante (tempo de sobra pro useAuth.js renovar o token).
+    const buscar = async (jaTentouDeNovo) => {
+      const tokenBruto = localStorage.getItem("token");
+      const headers = tokenBruto
+        ? { Authorization: `Bearer ${JSON.parse(tokenBruto)}` }
+        : undefined;
       try {
-        const { data } = await api.get("/whatsapp/?session=0");
+        const { data } = await api.get("/whatsapp/?session=0", { headers });
         dispatch({ type: "LOAD_WHATSAPPS", payload: data });
         setLoading(false);
       } catch (err) {
+        if (!jaTentouDeNovo) {
+          setTimeout(() => buscar(true), 1500);
+          return;
+        }
         setLoading(false);
         toastError(err);
       }
     };
-    fetchSession();
+    buscar(false);
   }, []);
 
   useEffect(() => {

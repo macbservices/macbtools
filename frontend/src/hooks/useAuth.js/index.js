@@ -43,22 +43,47 @@ const useAuth = () => {
       },
       async (error) => {
         const originalRequest = error.config;
-        if (error?.response?.status === 403 && !originalRequest._retry) {
+        // 401 (isAuth.ts linha 26, "ERR_SESSION_EXPIRED") significa que ESSA
+        // requisição saiu sem o header Authorization - corrida na
+        // inicialização (várias chamadas em paralelo antes do token estar
+        // pronto), não que o token seja inválido. 403 (isAuth.ts linha 40)
+        // significa header presente mas expirado. Os dois casos se resolvem
+        // do mesmo jeito - tenta renovar 1x e repete a requisição original -
+        // e só desloga de verdade se a própria renovação falhar.
+        const ehRenovacao = originalRequest?.url === "/auth/refresh_token";
+
+        if (
+          (error?.response?.status === 401 || error?.response?.status === 403) &&
+          !originalRequest._retry &&
+          !ehRenovacao
+        ) {
           originalRequest._retry = true;
 
-          const { data } = await api.post("/auth/refresh_token");
-          if (data) {
-            localStorage.setItem("token", JSON.stringify(data.token));
-            api.defaults.headers.Authorization = `Bearer ${data.token}`;
+          try {
+            const { data } = await api.post("/auth/refresh_token");
+            if (data) {
+              localStorage.setItem("token", JSON.stringify(data.token));
+              api.defaults.headers.Authorization = `Bearer ${data.token}`;
+            }
+            return api(originalRequest);
+          } catch (refreshErr) {
+            localStorage.removeItem("token");
+            localStorage.removeItem("companyId");
+            api.defaults.headers.Authorization = undefined;
+            setIsAuth(false);
+            return Promise.reject(refreshErr);
           }
-          return api(originalRequest);
         }
-        if (error?.response?.status === 401) {
+
+        // A própria renovação falhou (refresh token também expirado/inválido)
+        // - aí sim é sessão morta de verdade, sem loop de tentar de novo.
+        if (ehRenovacao && (error?.response?.status === 401 || error?.response?.status === 403)) {
           localStorage.removeItem("token");
           localStorage.removeItem("companyId");
           api.defaults.headers.Authorization = undefined;
           setIsAuth(false);
         }
+
         return Promise.reject(error);
       }
     );

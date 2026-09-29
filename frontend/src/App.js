@@ -35,14 +35,24 @@ const App = () => {
         []
     );
 
-    // Paleta padronizada com o CRM Base Premium (arquétipo "Suíço Minimal"):
-    // acento único (índigo -> violeta), neutros levemente azulados em vez de
-    // cinza puro, e a mesma escala de raio/tipografia. Os nomes dos tokens
-    // seguem os mesmos de antes de propósito - são usados em dezenas de
-    // componentes - só os valores foram realinhados à nova paleta.
-    const corPrincipal = "#4f46e5";
-    const corPrincipal2 = "#7c3aed";
+    // Paleta padronizada com o CRM Base Premium (arquétipo "Suíço Minimal"),
+    // usando os MESMOS valores de styles/tokens.css daquele projeto (a cor
+    // histórica do MacbTools, #682EE3 -> #8B5CF6) - não uma reinterpretação.
+    // Neutros levemente arroxeados em vez de cinza puro, mesma escala de
+    // raio/tipografia. Os nomes dos tokens seguem os mesmos de antes de
+    // propósito - são usados em dezenas de componentes - só os valores foram
+    // realinhados à paleta validada.
+    const corPrincipal = "#682ee3";
+    const corPrincipal2 = "#8b5cf6";
     const gradPrincipal = `linear-gradient(135deg, ${corPrincipal}, ${corPrincipal2})`;
+    // Neutros de crm-base-premium/styles/tokens.css (--cor-superficie,
+    // --cor-superficie-2, --cor-borda, --cor-fundo, --cor-texto).
+    const superficie = mode === "light" ? "#f5f3fc" : "#100d19";
+    const superficie2 = mode === "light" ? "#ece7fa" : "#211a33";
+    const borda = mode === "light" ? "#e6e1f5" : "#2b2340";
+    const fundo = mode === "light" ? "#ffffff" : "#15111f";
+    const texto = mode === "light" ? "#1c1730" : "#efeaf8";
+    const acaoQuieta = mode === "light" ? "#7d7595" : "#8b81a8";
 
     const theme = createTheme(
         {
@@ -61,7 +71,7 @@ const App = () => {
                     width: "8px",
                 },
                 "&::-webkit-scrollbar-thumb": {
-                    backgroundColor: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+                    backgroundColor: superficie,
                 },
             },
             typography: {
@@ -79,30 +89,30 @@ const App = () => {
                 warning: { main: mode === "light" ? "#b45309" : "#fbbf24" },
                 textPrimary: corPrincipal,
                 borderPrimary: corPrincipal,
-                dark: { main: mode === "light" ? "#1a1c2e" : "#eef0f6" },
-                light: { main: mode === "light" ? "#f4f5fb" : "#1c1e2b" },
-                tabHeaderBackground: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-                optionsBackground: mode === "light" ? "#f4f5fb" : "#0d0e15",
-				options: mode === "light" ? "#f4f5fb" : "#1c1e2b",
+                dark: { main: texto },
+                light: { main: mode === "light" ? superficie : superficie2 },
+                tabHeaderBackground: mode === "light" ? superficie : superficie2,
+                optionsBackground: superficie,
+				options: mode === "light" ? superficie : superficie2,
 				fontecor: mode === "light" ? "#128c7e" : "#fff",
-                fancyBackground: mode === "light" ? "#f4f5fb" : "#0d0e15",
-				bordabox: mode === "light" ? "#e4e5f0" : "#262838",
-				newmessagebox: mode === "light" ? "#e4e5f0" : "#262838",
-				inputdigita: mode === "light" ? "#fff" : "#1c1e2b",
-				contactdrawer: mode === "light" ? "#fff" : "#0d0e15",
-				announcements: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-				login: mode === "light" ? "#fff" : "#12131c",
-				announcementspopover: mode === "light" ? "#fff" : "#1c1e2b",
-				chatlist: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-				boxlist: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-				boxchatlist: mode === "light" ? "#f4f5fb" : "#0d0e15",
-                total: mode === "light" ? "#fff" : "#0d0e15",
-                messageIcons: mode === "light" ? "#7d8195" : "#9aa0b5",
-                inputBackground: mode === "light" ? "#FFFFFF" : "#1c1e2b",
-                barraSuperior: mode === "light" ? gradPrincipal : "#0d0e15",
-				boxticket: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-				campaigntab: mode === "light" ? "#f4f5fb" : "#1c1e2b",
-				mediainput: mode === "light" ? "#f4f5fb" : "#12131c",
+                fancyBackground: superficie,
+				bordabox: borda,
+				newmessagebox: borda,
+				inputdigita: mode === "light" ? "#fff" : superficie2,
+				contactdrawer: mode === "light" ? "#fff" : superficie,
+				announcements: mode === "light" ? superficie : superficie2,
+				login: mode === "light" ? "#fff" : fundo,
+				announcementspopover: mode === "light" ? "#fff" : superficie2,
+				chatlist: mode === "light" ? superficie : superficie2,
+				boxlist: mode === "light" ? superficie : superficie2,
+				boxchatlist: superficie,
+                total: mode === "light" ? "#fff" : superficie,
+                messageIcons: acaoQuieta,
+                inputBackground: mode === "light" ? "#FFFFFF" : superficie2,
+                barraSuperior: mode === "light" ? gradPrincipal : superficie,
+				boxticket: mode === "light" ? superficie : superficie2,
+				campaigntab: mode === "light" ? superficie : superficie2,
+				mediainput: mode === "light" ? superficie : fundo,
             },
             mode,
         },

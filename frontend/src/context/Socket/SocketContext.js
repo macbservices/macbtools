@@ -8,6 +8,24 @@ import { createContext } from "react";
 import openSocket from "socket.io-client";
 import jwt from "jsonwebtoken";
 
+// Trava contra loop de reload: o token novo (renovado por useAuth.js, que
+// roda em paralelo) pode ainda não ter chegado no localStorage no instante
+// em que este arquivo decide que o token atual "expirou" - sem essa trava,
+// cada reload cai de novo na mesma corrida e recarrega de novo, em loop
+// (visto em produção: várias mensagens "Expired token" seguidas). Só permite
+// forçar um reload por esse motivo a cada 8 segundos.
+const RECARGA_MIN_INTERVALO_MS = 8000;
+function podeForcarRecarga() {
+  const chave = "ultimoReloadTokenExpirado";
+  const agora = Date.now();
+  const ultimo = Number(sessionStorage.getItem(chave) || 0);
+  if (agora - ultimo < RECARGA_MIN_INTERVALO_MS) {
+    return false;
+  }
+  sessionStorage.setItem(chave, String(agora));
+  return true;
+}
+
 class ManagedSocket {
   constructor(socketManager) {
     this.socketManager = socketManager;
@@ -138,9 +156,11 @@ const SocketManager = {
         console.warn("Invalid token, reload after refresh");
         this.currentCompanyId = -1;
         this.currentUserId = -1;
-        setTimeout(() => {
-          window.location.reload();
-        },1000);
+        if (podeForcarRecarga()) {
+          setTimeout(() => {
+            window.location.reload();
+          },1000);
+        }
         return new DummySocket();
       }
       const { exp } = decoded;
@@ -149,9 +169,11 @@ const SocketManager = {
         console.warn("Expired token, reload after refresh");
         this.currentCompanyId = -1;
         this.currentUserId = -1;
-        setTimeout(() => {
-          window.location.reload();
-        },1000);
+        if (podeForcarRecarga()) {
+          setTimeout(() => {
+            window.location.reload();
+          },1000);
+        }
         return new DummySocket();
       }
 
@@ -172,9 +194,11 @@ const SocketManager = {
           
           const { exp } = jwt.decode(token);
           if ( Date.now()-180 >= exp*1000) {
-            console.warn("Expired token, reloading app");
-            window.location.reload();
-            return;
+            if (podeForcarRecarga()) {
+              console.warn("Expired token, reloading app");
+              window.location.reload();
+              return;
+            }
           }
 
           this.currentSocket.connect();
