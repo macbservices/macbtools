@@ -32,7 +32,16 @@ const LocationPreview = ({ image, link, description }) => {
 					{ description && (
 					<div style={{ display: "flex", flexWrap: "wrap" }}>
 						<Typography style={{ marginTop: "12px", marginLeft: "15px", marginRight: "15px", float: "left" }} variant="subtitle1" color="primary" gutterBottom>
-							<div dangerouslySetInnerHTML={{ __html: description.replace('\\n', '<br />') }}></div>
+							{/* Texto de mensagem recebida de fora (WhatsApp) - nunca HTML aqui,
+							  * é conteudo de quem manda a mensagem, nao da nossa aplicacao. */}
+							<div>
+								{description.split('\n').map((linha, indice) => (
+									<React.Fragment key={indice}>
+										{indice > 0 && <br />}
+										{linha}
+									</React.Fragment>
+								))}
+							</div>
 						</Typography>
 					</div>
 					)}

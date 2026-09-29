@@ -10,6 +10,7 @@ import "express-async-errors";
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import * as Sentry from "@sentry/node";
 
 import "./database";
@@ -37,6 +38,14 @@ app.set("queues", {
 
 const bodyparser = require('body-parser');
 app.use(bodyParser.json({ limit: '10mb' }));
+
+// CSP fica desligada de propósito: o front consome a API de outro
+// subdomínio (macbtools.macbpanel.com.br chamando api-macbtools...) e uma
+// política genérica de CSP aqui quebraria upload/preview de mídia sem um
+// ajuste caso a caso que não dá pra fazer com segurança sem testar cada
+// tela. Os outros cabeçalhos do helmet (nosniff, frameguard, HSTS, esconder
+// X-Powered-By) não têm esse risco e já ajudam.
+app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false, crossOriginEmbedderPolicy: false }));
 
 app.use(
   cors({

@@ -20,7 +20,10 @@ import { TransferTicketQueue } from "./wbotTransferTicketQueue";
 import cron from "node-cron";
 import CheckNfExpirationsService from "./services/NfExpirationServices/CheckNfExpirationsService";
 
-const server = app.listen(process.env.PORT, async () => {
+// Só localhost: o nginx (proxy_pass 127.0.0.1:4000) é o único ponto de
+// entrada de verdade - escutar em 0.0.0.0 deixava a API alcançável direto
+// por qualquer dispositivo na rede local, pulando o nginx.
+const server = app.listen(Number(process.env.PORT), "127.0.0.1", async () => {
   const companies = await Company.findAll();
   const allPromises: any[] = [];
   companies.map(async c => {

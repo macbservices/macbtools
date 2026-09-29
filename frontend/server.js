@@ -6,5 +6,8 @@ app.use(express.static(path.join(__dirname, "build")));
 app.get("/*", function (req, res) {
 	res.sendFile(path.join(__dirname, "build", "index.html"));
 });
-app.listen(3000);
+// Só localhost: o nginx (proxy_pass 127.0.0.1:3000) é o único ponto de
+// entrada de verdade - escutar em 0.0.0.0 deixava esse servidor alcançável
+// direto por qualquer dispositivo na rede local, pulando o nginx.
+app.listen(3000, "127.0.0.1");
 
