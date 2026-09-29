@@ -9,6 +9,10 @@ clientes em tempo real usando uma base de conhecimento própria do seu negócio.
 > [`macbtools-installer`](https://github.com/macbservices/macbtools-installer), que
 > automatiza toda a instalação em uma VPS Ubuntu 22.04.
 
+> **Chegando agora?** Leia [`docs/RETOMAR-AQUI.md`](docs/RETOMAR-AQUI.md) primeiro —
+> tem a arquitetura real de produção, o que foi corrigido/pendente de segurança, e por
+> que o histórico deste repositório mudou em 29/09/2026.
+
 ## Principais recursos
 
 - Atendimento multicanal com filas e distribuição entre atendentes
