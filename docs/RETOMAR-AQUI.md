@@ -104,13 +104,15 @@ precisar). Resumo do que foi **corrigido**:
 | Sem cabeçalhos de segurança | `helmet()` ativo (CSP e Cross-Origin-Resource-Policy ficaram desligados de propósito — front e API são subdomínios diferentes, e mídia de `/public` é servida entre eles) |
 | 1 atualização de segurança do SO pendente | Aplicada (`python3-jwt`) |
 
-**Pendente — precisa de alguém com acesso direto à VM:**
+**Já resolvido depois da sessão inicial:**
 
-- **Firewall (`ufw`)**: as regras já estão prontas (`ufw show added` mostra
-  22/80/443 liberadas, resto bloqueado por padrão) mas **não foi ativado**
-  (`sudo ufw enable`) — a ativação remota foi bloqueada pelo próprio
-  Claude Code por segurança (risco de travar acesso SSH se algo desse
-  errado). Rodar manualmente.
+- **Firewall (`ufw`)**: ativado em 30/09/2026 (`sudo ufw enable`, rodado
+  manualmente). Confirmado: `Status: active`, só 22/80/443 liberados,
+  resto bloqueado por padrão — inclusive a porta do Redis, que antes
+  ficava exposta pra rede local sem essa camada.
+
+**Ainda pendente — precisa de alguém com acesso direto à VM:**
+
 - **Senha reusada**: a senha do PostgreSQL e do Redis (container
   `redis-macbtools`, flag `--requirepass`) é a mesma sequência numérica
   usada no login da VM, só com um prefixo. Trocar as duas por valores
