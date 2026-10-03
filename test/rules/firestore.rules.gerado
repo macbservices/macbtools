@@ -1,0 +1,385 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+/* ============================================================
+ * HELPERS — colar dentro de `service cloud.firestore { match /databases/{database}/documents { ... } }`
+ * ============================================================ */
+
+function meuCadastro() {
+  return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+}
+
+// Mesmo motivo do chassis: checar contra o relógio do SERVIDOR na hora do
+// acesso, não por tarefa noturna. `admin` nunca vence; campo ausente/null
+// significa "sem prazo" (nenhum cadastro existente perde acesso sozinho
+// quando este campo começar a ser usado).
+function acessoNoPrazo() {
+  return meuCadastro().papel == 'admin'
+    || !('acessoAte' in meuCadastro())
+    || meuCadastro().acessoAte == null
+    || meuCadastro().acessoAte > request.time;
+}
+
+// O "login vencido" do app atual (tela de assinatura em atraso —
+// `Company.dueDate`, distinto de `LICENSE_KEY`, ver docs/decisoes.md item 1
+// pra não confundir os dois): checado no MESMO lugar e do MESMO jeito que
+// `acessoNoPrazo()` acima checa a pessoa — contra o relógio do servidor, na
+// hora do acesso, não por tarefa noturna. `admin` nunca é barrado por isso
+// (é quem administra TODAS as empresas da instalação, não é "de" uma
+// empresa que possa vencer). Empresa sem `dueDate` ainda (cadastro antigo,
+// ou plano sem cobrança) não bloqueia ninguém — mesma regra de
+// "campo ausente = sem prazo" do `acessoNoPrazo()`.
+function minhaEmpresaDoc() {
+  return get(/databases/$(database)/documents/empresas/$(minhaEmpresa())).data;
+}
+function acessoDaEmpresaNoPrazo() {
+  return meuCadastro().papel == 'admin'
+    || minhaEmpresa() == null
+    || !exists(/databases/$(database)/documents/empresas/$(minhaEmpresa()))
+    || !('dueDate' in minhaEmpresaDoc())
+    || minhaEmpresaDoc().dueDate == null
+    || minhaEmpresaDoc().dueDate > request.time;
+}
+
+function ehDaEquipe() {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+    && meuCadastro().ativo == true
+    && acessoNoPrazo()
+    && acessoDaEmpresaNoPrazo();
+}
+
+function ehAdmin() {
+  return ehDaEquipe() && meuCadastro().papel == 'admin';
+}
+
+// Destranca (nunca tranca) coleções de conteúdo do dia a dia (filas,
+// campanhas, respostas rápidas, tags). NÃO cobre: usuarios, empresas
+// (config/faturamento), conexoes (token/segredo), auditoria — essas exigem
+// ehAdmin() sempre, igual à lista equivalente do chassis.
+function ehGestor() {
+  return ehDaEquipe() && meuCadastro().papel in ['admin', 'gestor'];
+}
+
+// O "alcance" do MacbTools: uma empresa só (não uma lista). Ver o comentário
+// no topo do arquivo sobre a diferença com o escopo do chassis.
+function minhaEmpresa() {
+  return meuCadastro().empresaId;
+}
+
+// ⚠️ BUG DE SEGURANÇA REAL, achado pela suíte de regras contra o emulador
+// (Fase 7, test/rules/firestore.rules.test.js) — não hipotético, PEGO
+// RODANDO: a primeira versão desta função só comparava papel/empresaId, sem
+// passar por `ehDaEquipe()`. Resultado: um usuário com `ativo: false`
+// (afastado, ex-funcionário) ou de uma empresa com `dueDate` VENCIDO
+// continuava lendo tickets/contatos/mensagens normalmente, porque nenhuma
+// das ~15 regras que chamam esta função verificava isso — cada uma só
+// perguntava "é da mesma empresa?", nunca "essa pessoa pode estar aqui,
+// hoje?". `ehDaEquipe()` já faz as duas perguntas (ativo + prazo pessoal +
+// prazo da empresa); faltava só encadear.
+//
+// Os dois testes que pegaram isto: "usuário com ativo:false é barrado de
+// tudo, mesmo com papel admin" e "gestor de empresa com dueDate VENCIDO
+// fica bloqueado de tudo" — os dois esperavam falha e a escrita/leitura
+// tinha sucesso. É exatamente o tipo de furo que não aparece testando a
+// tela (a barra e a tela nem mostram a opção pra quem foi desativado) —
+// só aparece testando a regra do banco direto, do jeito que alguém abrindo
+// o console do navegador testaria.
+function ehDaMesmaEmpresa(empresaId) {
+  return ehDaEquipe() && (meuCadastro().papel == 'admin' || minhaEmpresa() == empresaId);
+}
+
+// Igual ao chassis: coleções com dono (campo `empresaId` no documento) usadas
+// pela regra genérica de `/dados/app/{colecao}/{id}` — preencher à medida que
+// cada módulo (Fase 1+) declarar sua coleção. Nomes batem com os usados nas
+// Cloud Functions (functions/whatsapp-cloud/, functions/conexoes/).
+function temDono(colecao) {
+  return colecao in [
+    'tickets', 'mensagens', 'contatos', 'conexoes', 'filas', 'opcoes-ura',
+    'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
+    'anuncios', 'ajuda', 'arquivos'
+    /* MODULOS:COLECOES — completar nas fases seguintes */
+    // ⚠️ `faturas` também DE PROPÓSITO fora desta lista — é dinheiro,
+    // "admin lê" e não "quem é da equipe lê" (a regra genérica libera pra
+    // ehDaEquipe(), ampla demais pra fatura). Bloco dedicado mais abaixo.
+    // ⚠️ `chats` DE PROPÓSITO não está nesta lista — tem regra própria
+    // baseada em quem participa da conversa, não em ser da mesma empresa
+    // (ver bloco dedicado mais abaixo). Colocar aqui reabriria a leitura
+    // pra empresa inteira via a regra genérica.
+  ];
+}
+
+// Coleções com regra PRÓPRIA (bloco `match` dedicado abaixo) — precisam ficar
+// de fora da regra genérica, senão a genérica reabre o que a própria já
+// restringiu. Mesmo aviso do chassis: esquecer de listar aqui NÃO quebra nada
+// visível, só deixa a coleção aberta.
+//
+// ⚠️ `agendamentos` FICOU DE FORA DESTA LISTA por dois commits (Fase 3) —
+// achado só ao escrever a Fase 4, revisando esta função de novo. Nenhum
+// teste automatizado pega esse tipo de esquecimento (é regra do Firestore,
+// não lógica de JS) — só uma leitura atenta desta lista toda vez que uma
+// coleção nova é criada. Fica o registro pro próximo esquecimento custar
+// menos: ao criar uma coleção nova, as DUAS listas (esta e `temDono` acima)
+// são o checklist, não só uma.
+function temRegraPropria(colecao) {
+  return colecao in [
+    'usuarios', 'empresas', 'conexoes', 'mensagens', 'filas', 'opcoes-ura',
+    'tags', 'respostas-rapidas', 'agendamentos', 'listas-de-contatos',
+    'campanhas', 'envios-de-campanha', 'prompts', 'base-de-conhecimento',
+    'anuncios', 'ajuda', 'arquivos', 'chats', 'faturas', 'config', 'recargas'
+  ];
+}
+
+/* ============================================================
+ * REGRAS POR COLEÇÃO
+ * ============================================================ */
+
+match /usuarios/{id} {
+  // Cada pessoa lê o próprio cadastro; admin lê qualquer um da mesma
+  // instalação (não existe "ver colega de outra empresa-cliente" — cada
+  // empresa-cliente MacbTools, quando o modelo multiempresa interno estiver
+  // em uso, só enxerga a própria equipe).
+  allow read: if request.auth != null
+    && (request.auth.uid == id
+        || (ehAdmin() && resource.data.empresaId == minhaEmpresa()));
+
+  // Ninguém escreve o próprio cadastro pelo client — papel/empresa/ativo só
+  // mudam por Cloud Function (Admin SDK), que também sincroniza o custom
+  // claim (functions/_lib/claims.js). Único campo que a própria pessoa pode
+  // tocar: preferências de UI, se/quando existirem.
+  allow write: if false;
+}
+
+// ⚠️ CAMINHO: raiz (`/empresas/{id}`), igual `usuarios` — NÃO
+// `dados/app/empresas/{id}`. Nada ainda escreve aqui (Fase 6/financeiro);
+// ficando na raiz como `usuarios`, evita que uma leitura via
+// `servicos.db.ler('empresas', id)` (que sempre olha `dados/app`) engane
+// alguém fazendo crer que existe um caminho que ainda não tem função
+// nenhuma escrevendo nele.
+match /empresas/{id} {
+  // Config/faturamento da empresa-cliente: só admin (equivalente ao antigo
+  // `isSuper`/gestão de Company — aqui não existe mais "super" cross-empresa
+  // porque a isolação entre clientes MacbTools passa a ser por projeto
+  // Firebase, ver docs/decisoes.md item 1; dentro de UM projeto, admin já é
+  // o nível mais alto que existe).
+  allow read: if ehAdmin();
+  allow write: if false; // sempre por Cloud Function (nunca escrita direta de dueDate/plano)
+}
+// Nota: mesmo um `gestor`/`membro` sem permissão de LER este documento
+// direto ainda tem o campo `dueDate` dele CONFERIDO a cada acesso — ver
+// `acessoDaEmpresaNoPrazo()` lá em cima, que faz `get()` neste mesmo
+// caminho por dentro da regra (não conta como "ler o documento" pro efeito
+// desta permissão; é a mesma técnica que `acessoNoPrazo()` já usa pra
+// `usuarios/{uid}`).
+
+// ⚠️ CAMINHO: `dados/app/conexoes/{id}`, e não `/conexoes/{id}` na raiz —
+// diferente de `usuarios`/`empresas` acima. É onde as Cloud Functions
+// (functions/conexoes/gerir-conexao.js) de fato escrevem, e é o caminho que
+// `servicos.db.observar('conexoes', cb)` do chassis lê (sempre prefixa
+// `dados/app`). Bloco dedicado aqui, mais `temRegraPropria` abaixo, para a
+// regra genérica de `/dados/app/{colecao}/{id}` não reabrir a escrita.
+match /dados/app/conexoes/{id} {
+  // Campos de identificação (nome, status, tipo, phoneNumberId) são de
+  // leitura para quem é da empresa; token/segredo NUNCA aparecem aqui
+  // (ficam no Secret Manager — ver functions/_lib/cofre.js). Escrita sempre
+  // por Cloud Function, nunca direto do client — token da Meta e
+  // credenciais Baileys não podem passar pelo mesmo caminho de qualquer
+  // edição de tela.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// ⚠️ SEM BLOCO `match` para `dados/app/conexoes/{id}/segredo/{doc}` — DE
+// PROPÓSITO, não esquecimento. É onde a sessão Baileys (chaves do Signal
+// Protocol — quem as tem decifra as conversas daquela conexão) fica, escrita
+// só pelo worker Cloud Run via Admin SDK (cloud-run/baileys-worker/src/
+// sessao-firestore.js). Sem bloco nenhum casando esse caminho, o
+// padrão-negado do Firestore já barra QUALQUER leitura/escrita do client —
+// nem `ehAdmin()` alcança. Se um dia precisar expor alguma coisa daqui pro
+// client (não deveria), isso é uma decisão nova, registrada, não um bloco
+// esquecido de adicionar.
+
+// ⚠️ SEM BLOCO também para `dados/app/auditoria/{id}` (functions/_lib/
+// auditoria.js) nem para `config/_bootstrap` (functions/equipe/
+// bootstrap-admin.js) — mesmo raciocínio de `conexoes/segredo` acima:
+// padrão-negado do Firestore, ninguém no client lê nem escreve nenhum dos
+// dois, só Admin SDK. `auditoria` fica sem tela própria por enquanto (o
+// registro em si já vale como rastro pra investigar depois, mesmo sem UI);
+// se um dia ganhar tela de consulta, o acesso correto é `ehAdmin()` — nunca
+// mais aberto que isso, é o histórico de quem mudou o quê.
+
+// Mesmo motivo de caminho que `conexoes` acima: `dados/app/mensagens/{id}`.
+match /dados/app/mensagens/{id} {
+  // Leitura: quem é da empresa dona do ticket. Escrita SEMPRE por Cloud
+  // Function (`enviarTextoCloudApi` no envio, `webhookReceber` no
+  // recebimento) — nunca direto do client. Duas razões, não uma:
+  //   1. Uma mensagem "enviada" que não passou pela Graph API é uma mensagem
+  //      que o cliente da MacbTools acha que foi entregue e não foi.
+  //   2. Deixar o client escrever `deNos: true` livremente permitiria
+  //      forjar histórico de conversa dentro do próprio ticket.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 3 — filas, URA, tags, respostas rápidas: todo mundo da equipe lê
+// (precisa aparecer nas telas de quem atende), escrita sempre por Cloud
+// Function (functions/filas/, functions/tags/, functions/
+// respostas-rapidas/), nunca direto do client. Motivo de manter write:false
+// mesmo sendo dado "não secreto": `removerFila` apaga em cascata as opções
+// de URA dela (Firestore não tem `onDelete: CASCADE`), e `criarOpcaoDeMenu`
+// recusa dois irmãos com o mesmo dígito no mesmo nível — as duas coisas
+// exigem lógica que uma regra do Firestore sozinha não expressa bem.
+match /dados/app/filas/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/opcoes-ura/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/tags/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/respostas-rapidas/{id} {
+  // Resposta rápida é ferramenta pessoal do atendente (ver
+  // gerir-resposta-rapida.js) — mas mesmo assim toda a equipe da empresa lê
+  // (útil ver os atalhos dos colegas), só a escrita é restrita a quem criou
+  // (ou gestor+), e isso também é decidido na Cloud Function, não aqui.
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 3 — agendamentos (mensagem programada).
+match /dados/app/agendamentos/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 4 — campanhas de disparo em massa. `listas-de-contatos/{id}/itens/`
+// (subcoleção com os números de verdade) NÃO tem bloco nenhum aqui, de
+// propósito: o padrão-negado do Firestore já barra o client, mesmo raciocínio
+// da sessão Baileys (ver nota mais acima) — a lista pode ter milhares de
+// números, e não há tela hoje que precise listar cada um deles pro client,
+// só o total (`listas-de-contatos/{id}.totalDeItens`, esse sim lido aqui).
+match /dados/app/listas-de-contatos/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/campanhas/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/envios-de-campanha/{id} {
+  // Leitura para acompanhar o progresso de uma campanha (quantos enviados,
+  // quantos falharam) — é o que a Fase 4 chamaria de "relatório da
+  // campanha" (`CampaignReport` no app atual).
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 5 — IA atendente. `chavePista` (só os 4 últimos caracteres, ver
+// functions/_lib/cofre.js) é o único resquício da chave de API que aparece
+// aqui — a chave inteira nunca sai do Secret Manager.
+match /dados/app/prompts/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/base-de-conhecimento/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Fase 6 — extras. `anuncios` e `ajuda` são escritos só por admin
+// (`assertAdmin` nas Functions — não existe mais `isSuper` cross-empresa,
+// ver docs/decisoes.md item 1), lidos por toda a equipe.
+match /dados/app/anuncios/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/ajuda/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+match /dados/app/arquivos/{id} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+// Subcoleção — a regra genérica de /dados/app/{colecao}/{id} só cobre 2
+// níveis (coleção/documento), não alcança um caminho deste tamanho. Bloco
+// dedicado, mesmo raciocínio de `chats/mensagens` logo abaixo.
+match /dados/app/arquivos/{listaId}/itens/{itemId} {
+  allow read: if ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if false;
+}
+
+// Chat interno (equipe-a-equipe, não é WhatsApp) — acesso por PARTICIPANTE,
+// não por empresa: ao contrário de tudo mais neste arquivo, ser da mesma
+// empresa não basta pra ler uma conversa alheia. `chats` fica de fora de
+// `temDono` de propósito (ver comentário lá em cima) — sem isso, a regra
+// genérica reabriria a leitura pra empresa inteira.
+match /dados/app/chats/{chatId} {
+  allow read: if request.auth != null && request.auth.uid in resource.data.participantes;
+  allow write: if false;
+}
+// Financeiro — é dinheiro, só admin lê (mesma régua do próprio chassis pra
+// "ofertas, cupons": ver comentário no topo deste arquivo). Sem gateway
+// conectado ainda (functions/financeiro/gerir-fatura.js) — quando conectar,
+// o webhook do gateway grava aqui via Admin SDK, que ignora esta regra do
+// mesmo jeito que ignora todas as outras.
+match /dados/app/faturas/{id} {
+  allow read: if ehAdmin();
+  allow write: if false;
+}
+
+// Fase 6 — pagamento (gateway conectado + saldo dos gestores).
+//
+// `config/pagamento` diz QUAL gateway está ativo e a pista de 4 caracteres
+// da chave (nunca a chave em si — essa mora só no Secret Manager, ver
+// functions/_lib/cofre.js) — mesma régua de "config/faturamento": só admin,
+// e mesmo assim é escrito exclusivamente por `conectarGateway` (Admin SDK).
+match /dados/app/config/pagamento {
+  allow read: if ehAdmin();
+  allow write: if false;
+}
+
+// `recargas`: é dinheiro do PRÓPRIO gestor — ele lê o histórico das suas
+// (pra saber se já caiu), admin lê de qualquer um (mesma régua de
+// `faturas`). Criado por `iniciarRecarga`, confirmado por
+// `webhookPagamento` — as duas só por Admin SDK, nunca escrita do client
+// (é exatamente o caminho que credita saldo; se o client pudesse escrever
+// aqui, poderia se autodeclarar "pago" sem ter pago nada).
+match /dados/app/recargas/{id} {
+  allow read: if ehAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+  allow write: if false;
+}
+
+match /dados/app/chats/{chatId}/mensagens/{msgId} {
+  // `get()` no documento pai porque a mensagem em si não guarda a lista de
+  // participantes (seria repetir o mesmo array em cada mensagem à toa) —
+  // só o `empresaId`, que não é a trava aqui, é só dado auxiliar.
+  allow read: if request.auth != null
+    && request.auth.uid in get(/databases/$(database)/documents/dados/app/chats/$(chatId)).data.participantes;
+  allow write: if false;
+}
+
+/* ============================================================
+ * REGRA GENÉRICA — mesmo padrão /dados/app/{colecao}/{id} do chassis, para
+ * as coleções de conteúdo que ainda não têm bloco próprio (filas, tickets,
+ * mensagens, contatos, campanhas — Fases 1+). Cada uma ganha bloco dedicado
+ * à medida que a fase correspondente for implementada; até lá, esta linha
+ * cobre com a regra padrão: leitura para quem é da equipe (E da mesma
+ * empresa — ver nota abaixo), escrita para gestor+.
+ * ============================================================ */
+
+match /dados/app/{colecao}/{id} {
+  allow read: if !temRegraPropria(colecao) && temDono(colecao)
+    && ehDaMesmaEmpresa(resource.data.empresaId);
+  allow write: if !temRegraPropria(colecao) && temDono(colecao) && ehGestor()
+    && ehDaMesmaEmpresa(request.resource.data.empresaId);
+}
+
+  }
+}

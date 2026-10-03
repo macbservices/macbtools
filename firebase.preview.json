@@ -1,0 +1,18 @@
+{
+  "//": "Config só para o preview local descartável (auth+firestore+functions reais do macbtools, servindo o front-end do crm-base-premium-ref). NÃO é config de deploy, não referencia projeto real nenhum. Nunca comitar.",
+  "firestore": {
+    "rules": "test/rules/firestore.rules.gerado"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    }
+  ],
+  "emulators": {
+    "auth": { "port": 9099 },
+    "firestore": { "port": 8091 },
+    "functions": { "port": 5001 },
+    "ui": { "enabled": false }
+  }
+}
