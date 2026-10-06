@@ -72,6 +72,12 @@ const CloudApiTemplateModal = ({ open, onClose, whatsappId, reload }) => {
       handleClose();
     } catch (err) {
       toastError(err);
+      // toastError só registra no console; aqui o motivo da recusa precisa
+      // aparecer na tela, senão o botão parece não fazer nada.
+      toast.error(
+        err.response?.data?.error || "Não foi possível enviar o modelo. Tente de novo.",
+        { autoClose: 12000 }
+      );
     }
     actions.setSubmitting(false);
   };

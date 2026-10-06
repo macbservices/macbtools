@@ -28,6 +28,7 @@ interface WhatsappData {
   cloudApiPhoneNumberId?: string;
   cloudApiWabaId?: string;
   cloudApiVerifyToken?: string;
+  cloudApiAppId?: string;
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number; 
@@ -78,6 +79,7 @@ const UpdateWhatsAppService = async ({
     cloudApiPhoneNumberId,
     cloudApiWabaId,
     cloudApiVerifyToken,
+    cloudApiAppId,
     //timeSendQueue,
     //sendIdQueue = null,
     transferQueueId,	
@@ -132,6 +134,7 @@ const UpdateWhatsAppService = async ({
     cloudApiPhoneNumberId,
     cloudApiWabaId,
     cloudApiVerifyToken,
+    cloudApiAppId,
     //timeSendQueue,
     //sendIdQueue,
     transferQueueId,	
