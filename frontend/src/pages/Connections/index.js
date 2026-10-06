@@ -44,6 +44,7 @@ import WhatsAppModal from "../../components/WhatsAppModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import QrcodeModal from "../../components/QrcodeModal";
 import CloudApiTemplateModal from "../../components/CloudApiTemplateModal";
+import CloudApiTemplateListModal from "../../components/CloudApiTemplateListModal";
 import { i18n } from "../../translate/i18n";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 import toastError from "../../errors/toastError";
@@ -114,6 +115,7 @@ const Connections = () => {
 	const [templateModalOpen, setTemplateModalOpen] = useState(false);
 	const [templateModalWhatsappId, setTemplateModalWhatsappId] = useState(null);
 	const [showTemplateCreator, setShowTemplateCreator] = useState(false);
+	const [templateListWhatsappId, setTemplateListWhatsappId] = useState(null);
 
 	React.useEffect(() => {
 		(async () => {
@@ -277,6 +279,16 @@ const Connections = () => {
 						{i18n.t("connections.buttons.connecting")}
 					</Button>
 				)}
+				{whatsApp.connectionType === "cloudapi" && (
+					<Button
+						size="small"
+						variant="outlined"
+						color="primary"
+						onClick={() => setTemplateListWhatsappId(whatsApp.id)}
+					>
+						Modelos
+					</Button>
+				)}
 				{whatsApp.connectionType === "cloudapi" && showTemplateCreator && (
 					<Button
 						size="small"
@@ -349,6 +361,11 @@ const Connections = () => {
 				open={whatsAppModalOpen}
 				onClose={handleCloseWhatsAppModal}
 				whatsAppId={!qrModalOpen && selectedWhatsApp?.id}
+			/>
+			<CloudApiTemplateListModal
+				open={Boolean(templateListWhatsappId)}
+				onClose={() => setTemplateListWhatsappId(null)}
+				whatsappId={templateListWhatsappId}
 			/>
 			<CloudApiTemplateModal
 				open={templateModalOpen}
