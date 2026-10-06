@@ -14,6 +14,14 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import SendCloudApiTextMessage from "../CloudApiServices/SendCloudApiTextMessage";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import Prompt from "../../models/Prompt";
+import {
+  DELIVERY_COMMAND,
+  GENERATE_COMMAND,
+  deliverCurriculum,
+  operatorCommand,
+  startCurriculumOrder
+} from "../CurriculumServices/CurriculumFlow";
 
 import formatBody from "../../helpers/Mustache";
 
@@ -33,6 +41,28 @@ const SendWhatsAppMessage = async ({
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
 
   if (whatsapp?.connectionType === "cloudapi") {
+    // Comandos internos do atendente para o serviço de currículos. O texto do
+    // comando nunca vai para o cliente. O painel pode prefixar a mensagem com a
+    // assinatura do atendente, por isso vale a última linha.
+    const command = operatorCommand(body);
+    if (command === GENERATE_COMMAND) {
+      // Monta o currículo com as respostas da conversa e envia a prévia.
+      const prompt = whatsapp.promptId ? await Prompt.findByPk(whatsapp.promptId) : null;
+      if (!prompt) {
+        throw new AppError("ERR_CURRICULUM_NO_PROMPT");
+      }
+      await startCurriculumOrder({ whatsapp, ticket, contact: ticket.contact }, prompt);
+      return { messages: [{ id: `cloudapi-${Date.now()}` }] };
+    }
+    if (command === DELIVERY_COMMAND) {
+      // Libera o PDF final depois de o atendente conferir o pagamento.
+      const delivered = await deliverCurriculum({ whatsapp, ticket, contact: ticket.contact });
+      if (!delivered) {
+        throw new AppError("ERR_CURRICULUM_NO_PENDING_ORDER");
+      }
+      return { messages: [{ id: `cloudapi-${Date.now()}` }] };
+    }
+
     const formattedBody = formatBody(body, ticket.contact);
     const sentMessage = await SendCloudApiTextMessage({
       whatsapp,
