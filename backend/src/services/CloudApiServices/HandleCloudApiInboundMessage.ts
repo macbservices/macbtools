@@ -50,6 +50,13 @@ const HandleCloudApiInboundMessage = async ({
     whatsapp.companyId
   );
 
+  // Mesma regra do canal Baileys: mensagem nova em conversa encerrada reabre o
+  // ticket. Sem isso ele continua em "Resolvidos" e ninguém vê a conversa,
+  // nem depois que a IA a transfere para uma fila.
+  if (ticket.status === "closed") {
+    await ticket.update({ status: "pending" });
+  }
+
   // A Meta reenvia o mesmo evento quando o webhook demora: sem esta checagem
   // a IA responderia duas vezes à mesma mensagem.
   const alreadyProcessed = await Message.findByPk(waMessageId);
