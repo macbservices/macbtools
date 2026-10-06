@@ -13,6 +13,7 @@ import SendCloudApiDocument from "../CloudApiServices/SendCloudApiDocument";
 import SendCloudApiTextMessage from "../CloudApiServices/SendCloudApiTextMessage";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getOrder, markDelivered, readFinalPdf, saveOrder } from "./CurriculumOrderStore";
+import { createCurriculumCharge, isEfiConfigured } from "./EfiPix";
 import GenerateCurriculumData from "./GenerateCurriculumData";
 import RenderCurriculumPdf from "./RenderCurriculumPdf";
 
@@ -52,10 +53,18 @@ export const paymentMessage = (): string => {
   );
 };
 
+// Texto que antecede o código "copia e cola", enviado sozinho na mensagem
+// seguinte para o cliente copiar com um toque.
+export const efiPaymentMessage = (): string =>
+  `Essa é a prévia do seu currículo. Se quiser algum ajuste, é só me dizer.\n\n` +
+  `Estando tudo certo, o valor é R$ ${price()}. Copie o código Pix da próxima mensagem e cole no ` +
+  `aplicativo do seu banco, na opção "Pix copia e cola". Ele vale por 24 horas.\n\n` +
+  `Assim que o pagamento for confirmado, você recebe aqui o PDF final, sem a marca de prévia.`;
+
 const fileNameFor = (name: string): string => {
   const slug = (name || "curriculo")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/\p{M}/gu, "")
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .substring(0, 60);
@@ -134,6 +143,19 @@ export const startCurriculumOrder = async (
   );
 
   await sendPdf(context, preview, `Previa-${fileName}`, "Prévia do seu currículo");
+
+  // Com a Efí configurada, a cobrança é um Pix "copia e cola" próprio deste
+  // pedido, que o webhook reconhece. Se a Efí falhar, cai na chave fixa.
+  if (isEfiConfigured()) {
+    try {
+      const charge = await createCurriculumCharge(ticket.companyId, ticket.id, price());
+      await sendText(context, efiPaymentMessage());
+      await sendText(context, charge.copiaECola);
+      return;
+    } catch (error) {
+      console.log(`Erro ao criar a cobrança Pix do ticket ${ticket.id} na Efí: ${error}`);
+    }
+  }
   await sendText(context, paymentMessage());
 };
 

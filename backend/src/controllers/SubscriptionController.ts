@@ -16,6 +16,7 @@ import Invoices from "../models/Invoices";
 import Subscriptions from "../models/Subscriptions";
 import { getIO } from "../libs/socket";
 import UpdateUserService from "../services/UserServices/UpdateUserService";
+import HandleCurriculumPayment from "../services/CurriculumServices/HandleCurriculumPayment";
 
 const app = express();
 
@@ -161,6 +162,11 @@ export const webhook = async (
       const detahe = await gerencianet.pixDetailCharge({
         txid: pix.txid
       });
+
+      // Pix de currículo: libera o PDF final e não segue para a lógica de faturas.
+      if (await HandleCurriculumPayment(detahe)) {
+        return;
+      }
 
       if (detahe.status === "CONCLUIDA") {
         const { solicitacaoPagador } = detahe;
