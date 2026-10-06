@@ -5,13 +5,19 @@ import path from "path";
 import { curriculumReference, isEfiConfigured, parseCurriculumReference } from "../EfiPix";
 import HandleCurriculumPayment from "../HandleCurriculumPayment";
 import { startCurriculumOrder } from "../CurriculumFlow";
-import { getOrder } from "../CurriculumOrderStore";
+import { getOrder, listPendingChargeOrders } from "../CurriculumOrderStore";
+import CheckCurriculumPayments from "../CheckCurriculumPayments";
 
 const mockCreateCharge = jest.fn();
 const mockGenerateQRCode = jest.fn();
+const mockDetailCharge = jest.fn();
 
 jest.mock("gn-api-sdk-typescript", () =>
-  jest.fn(() => ({ pixCreateImmediateCharge: mockCreateCharge, pixGenerateQRCode: mockGenerateQRCode }))
+  jest.fn(() => ({
+    pixCreateImmediateCharge: mockCreateCharge,
+    pixGenerateQRCode: mockGenerateQRCode,
+    pixDetailCharge: mockDetailCharge
+  }))
 );
 jest.mock("../../../config/Gn", () => ({}));
 jest.mock("../../../models/Contact", () => ({}));
@@ -133,5 +139,61 @@ describe("confirmação de pagamento", () => {
 
     expect(SendCloudApiDocument).not.toHaveBeenCalled();
     expect(getOrder(1, 42).status).toBe("aguardando_pagamento");
+  });
+});
+
+describe("conferência periódica na Efí", () => {
+  const configure = () => EFI_VARS.forEach(name => { process.env[name] = "x"; });
+
+  it("guarda o txid da cobrança no pedido", async () => {
+    configure();
+    await openOrder(makeTicket());
+
+    expect(getOrder(1, 42).txid).toBe("tx123");
+    expect(listPendingChargeOrders().map(o => o.ticketId)).toEqual([42]);
+  });
+
+  it("não confere pedido sem cobrança na Efí nem cobrança vencida", async () => {
+    await openOrder(makeTicket());   // sem Efí: chave fixa, sem txid
+    expect(listPendingChargeOrders()).toEqual([]);
+
+    configure();
+    await openOrder(makeTicket());
+    const depois = new Date(Date.now() + 26 * 60 * 60 * 1000);
+    expect(listPendingChargeOrders(depois)).toEqual([]);
+  });
+
+  it("entrega quando a Efí informa a cobrança concluída, e só uma vez", async () => {
+    configure();
+    const ticket = makeTicket();
+    await openOrder(ticket);
+    Ticket.findOne.mockResolvedValue(ticket);
+
+    mockDetailCharge.mockResolvedValue({ ...paid, status: "ATIVA" });
+    expect(await CheckCurriculumPayments()).toBe(0);
+    expect(SendCloudApiDocument).not.toHaveBeenCalled();
+
+    mockDetailCharge.mockResolvedValue(paid);
+    expect(await CheckCurriculumPayments()).toBe(1);
+    expect(mockDetailCharge).toHaveBeenLastCalledWith({ txid: "tx123" });
+    expect(getOrder(1, 42).status).toBe("entregue");
+
+    expect(await CheckCurriculumPayments()).toBe(0);   // já entregue: nem consulta
+    expect(SendCloudApiDocument).toHaveBeenCalledTimes(1);
+    expect(mockDetailCharge).toHaveBeenCalledTimes(2);
+  });
+
+  it("uma falha na consulta não derruba a rodada nem entrega nada", async () => {
+    configure();
+    await openOrder(makeTicket());
+    mockDetailCharge.mockRejectedValue(new Error("efi fora do ar"));
+
+    expect(await CheckCurriculumPayments()).toBe(0);
+    expect(SendCloudApiDocument).not.toHaveBeenCalled();
+  });
+
+  it("sem a Efí configurada não consulta nada", async () => {
+    expect(await CheckCurriculumPayments()).toBe(0);
+    expect(mockDetailCharge).not.toHaveBeenCalled();
   });
 });

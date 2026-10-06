@@ -12,7 +12,7 @@ import Whatsapp from "../../models/Whatsapp";
 import SendCloudApiDocument from "../CloudApiServices/SendCloudApiDocument";
 import SendCloudApiTextMessage from "../CloudApiServices/SendCloudApiTextMessage";
 import CreateMessageService from "../MessageServices/CreateMessageService";
-import { getOrder, markDelivered, readFinalPdf, saveOrder } from "./CurriculumOrderStore";
+import { getOrder, markDelivered, readFinalPdf, saveOrder, setOrderTxid } from "./CurriculumOrderStore";
 import { createCurriculumCharge, isEfiConfigured } from "./EfiPix";
 import GenerateCurriculumData from "./GenerateCurriculumData";
 import RenderCurriculumPdf from "./RenderCurriculumPdf";
@@ -149,6 +149,7 @@ export const startCurriculumOrder = async (
   if (isEfiConfigured()) {
     try {
       const charge = await createCurriculumCharge(ticket.companyId, ticket.id, price());
+      setOrderTxid(ticket.companyId, ticket.id, charge.txid);
       await sendText(context, efiPaymentMessage());
       await sendText(context, charge.copiaECola);
       return;

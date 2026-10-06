@@ -34,6 +34,10 @@ export const parseCurriculumReference = (
   return match ? { companyId: Number(match[1]), ticketId: Number(match[2]) } : null;
 };
 
+// Consulta uma cobrança na Efí. É a fonte da verdade sobre o pagamento.
+export const getCharge = async (txid: string): Promise<any> =>
+  Gerencianet(options).pixDetailCharge({ txid });
+
 // Cria uma cobrança Pix imediata na Efí, válida por 24 horas, e devolve o
 // código "copia e cola" para enviar ao cliente.
 export const createCurriculumCharge = async (

@@ -19,6 +19,7 @@ import { startQueueProcess } from "./queues";
 import { TransferTicketQueue } from "./wbotTransferTicketQueue";
 import cron from "node-cron";
 import CheckNfExpirationsService from "./services/NfExpirationServices/CheckNfExpirationsService";
+import CheckCurriculumPayments from "./services/CurriculumServices/CheckCurriculumPayments";
 
 // Só localhost: o nginx (proxy_pass 127.0.0.1:4000) é o único ponto de
 // entrada de verdade - escutar em 0.0.0.0 deixava a API alcançável direto
@@ -49,6 +50,15 @@ cron.schedule("* * * * *", async () => {
     logger.error(error);
   }
 
+});
+
+// Pix dos pedidos de currículo: consulta a Efí a cada minuto e entrega os pagos.
+cron.schedule("* * * * *", async () => {
+  try {
+    await CheckCurriculumPayments();
+  } catch (error) {
+    logger.error(error);
+  }
 });
 
 cron.schedule("0 8 * * *", async () => {

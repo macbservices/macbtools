@@ -17,7 +17,13 @@ export interface CurriculumOrder {
   status: OrderStatus;
   createdAt: string;
   deliveredAt?: string;
+  // Identificador da cobrança Pix na Efí, quando o pedido foi cobrado por ela.
+  txid?: string;
 }
+
+// Um pouco além das 24 h de validade da cobrança, para não perder um pagamento
+// feito no último minuto.
+const CHARGE_VALIDITY_MS = 25 * 60 * 60 * 1000;
 
 // Fora da pasta public/ de propósito: currículo tem dado pessoal e não pode
 // ficar acessível por URL.
@@ -42,6 +48,37 @@ export const getOrder = (companyId: number, ticketId: number): CurriculumOrder |
 
 export const readFinalPdf = (companyId: number, ticketId: number): Buffer =>
   fs.readFileSync(path.join(orderDir(companyId, ticketId), "final.pdf"));
+
+// Guarda o identificador da cobrança Pix do pedido, para a conferência periódica.
+export const setOrderTxid = (companyId: number, ticketId: number, txid: string): void => {
+  const order = getOrder(companyId, ticketId);
+  if (!order) return;
+  fs.writeFileSync(
+    path.join(orderDir(companyId, ticketId), "pedido.json"),
+    JSON.stringify({ ...order, txid }, null, 2)
+  );
+};
+
+// Pedidos com cobrança Pix ainda não paga e dentro da validade (24 h).
+export const listPendingChargeOrders = (now: Date = new Date()): CurriculumOrder[] => {
+  const root = baseDir();
+  if (!fs.existsSync(root)) return [];
+  const orders: CurriculumOrder[] = [];
+  fs.readdirSync(root).forEach(company => {
+    const companyDir = path.join(root, company);
+    if (!fs.statSync(companyDir).isDirectory()) return;
+    fs.readdirSync(companyDir).forEach(ticket => {
+      const file = path.join(companyDir, ticket, "pedido.json");
+      if (!fs.existsSync(file)) return;
+      const order: CurriculumOrder = JSON.parse(fs.readFileSync(file, "utf8"));
+      const ageMs = now.getTime() - new Date(order.createdAt).getTime();
+      if (order.status === "aguardando_pagamento" && order.txid && ageMs <= CHARGE_VALIDITY_MS) {
+        orders.push(order);
+      }
+    });
+  });
+  return orders;
+};
 
 export const markDelivered = (order: CurriculumOrder): CurriculumOrder => {
   const updated: CurriculumOrder = { ...order, status: "entregue", deliveredAt: new Date().toISOString() };
