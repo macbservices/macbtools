@@ -19,6 +19,7 @@ import DialogActions from "@material-ui/core/DialogActions";
 import DialogContent from "@material-ui/core/DialogContent";
 import DialogTitle from "@material-ui/core/DialogTitle";
 import CircularProgress from "@material-ui/core/CircularProgress";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import { i18n } from "../../translate/i18n";
 import { MenuItem, FormControl, InputLabel, Select } from "@material-ui/core";
 import { Visibility, VisibilityOff } from "@material-ui/icons";
@@ -78,6 +79,10 @@ const PromptModal = ({ open, onClose, promptId }) => {
     const [selectedVoice, setSelectedVoice] = useState("texto");
     const [selectedProvider, setSelectedProvider] = useState("openai");
     const [showApiKey, setShowApiKey] = useState(false);
+    const [aiModels, setAiModels] = useState([]);
+    const [loadingModels, setLoadingModels] = useState(false);
+    const [modelsSource, setModelsSource] = useState("");
+    const [modelsHint, setModelsHint] = useState("");
 
     // Presets conhecidos de provedores compatíveis com a API da OpenAI.
     // "groq" é gratuito e recomendado para começar sem custo.
@@ -89,6 +94,31 @@ const PromptModal = ({ open, onClose, promptId }) => {
 
     const handleToggleApiKey = () => {
         setShowApiKey(!showApiKey);
+    };
+
+    // Lista de modelos da API informada, buscada ao abrir o campo "Modelo".
+    // O campo continua aceitando digitação, para APIs que não expõem a lista.
+    const fetchAiModels = async (apiUrl, apiKey) => {
+        if (!apiUrl || !apiKey) {
+            setAiModels([]);
+            setModelsHint("Informe a API Key para listar os modelos");
+            return;
+        }
+        const source = `${apiUrl}|${apiKey}`;
+        if (source === modelsSource) return;
+        setLoadingModels(true);
+        try {
+            const { data } = await api.post("/prompt/models", { apiUrl, apiKey });
+            const models = data.models || [];
+            setAiModels(models);
+            setModelsSource(source);
+            setModelsHint(models.length ? "" : "A API não devolveu modelos; digite o nome");
+        } catch (err) {
+            setAiModels([]);
+            setModelsSource("");
+            setModelsHint("Não foi possível listar os modelos; confira a chave e a URL, ou digite o nome");
+        }
+        setLoadingModels(false);
     };
 
     const initialState = {
@@ -134,6 +164,9 @@ const PromptModal = ({ open, onClose, promptId }) => {
         setPrompt(initialState);
         setSelectedVoice("texto");
         setSelectedProvider("openai");
+        setAiModels([]);
+        setModelsSource("");
+        setModelsHint("");
         onClose();
     };
 
@@ -252,13 +285,25 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                         margin="dense"
                                         fullWidth
                                     />
-                                    <Field
-                                        as={TextField}
-                                        label="Modelo"
-                                        name="aiModel"
-                                        variant="outlined"
-                                        margin="dense"
+                                    <Autocomplete
+                                        freeSolo
                                         fullWidth
+                                        options={aiModels}
+                                        loading={loadingModels}
+                                        loadingText="Carregando modelos..."
+                                        value={values.aiModel || ""}
+                                        onOpen={() => fetchAiModels(values.apiUrl, values.apiKey)}
+                                        onChange={(e, newValue) => setFieldValue("aiModel", newValue || "")}
+                                        onInputChange={(e, newValue) => setFieldValue("aiModel", newValue || "")}
+                                        renderInput={(params) => (
+                                            <TextField
+                                                {...params}
+                                                label="Modelo"
+                                                variant="outlined"
+                                                margin="dense"
+                                                helperText={modelsHint}
+                                            />
+                                        )}
                                     />
                                 </div>
                                 <Field

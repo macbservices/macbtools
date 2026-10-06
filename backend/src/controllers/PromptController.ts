@@ -8,6 +8,7 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import CreatePromptService from "../services/PromptServices/CreatePromptService";
 import DeletePromptService from "../services/PromptServices/DeletePromptService";
+import ListAiModelsService from "../services/PromptServices/ListAiModelsService";
 import ListPromptsService from "../services/PromptServices/ListPromptsService";
 import ShowPromptService from "../services/PromptServices/ShowPromptService";
 import UpdatePromptService from "../services/PromptServices/UpdatePromptService";
@@ -38,6 +39,14 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const { prompts, count, hasMore } = await ListPromptsService({ searchParam, pageNumber, companyId });
 
   return res.status(200).json({ prompts, count, hasMore });
+};
+
+// A chave vai no corpo (POST), não na URL, para não ficar em log de acesso.
+export const listModels = async (req: Request, res: Response): Promise<Response> => {
+  const { apiUrl, apiKey } = req.body;
+  const models = await ListAiModelsService({ apiUrl, apiKey });
+
+  return res.status(200).json({ models });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {

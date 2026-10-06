@@ -15,6 +15,8 @@ promptRoutes.get("/prompt", isAuth, PromptController.index);
 
 promptRoutes.post("/prompt", isAuth, PromptController.store);
 
+promptRoutes.post("/prompt/models", isAuth, PromptController.listModels);
+
 promptRoutes.get("/prompt/:promptId", isAuth, PromptController.show);
 
 promptRoutes.put("/prompt/:promptId", isAuth, PromptController.update);
