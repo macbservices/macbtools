@@ -4,11 +4,13 @@
  * Uso, copia ou redistribuicao nao autorizada deste codigo e proibida.
  */
 
+import Message from "../../models/Message";
 import Whatsapp from "../../models/Whatsapp";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
+import HandleCloudApiAi from "./HandleCloudApiAi";
 
 interface CloudApiInboundMessage {
   whatsapp: Whatsapp;
@@ -24,10 +26,8 @@ interface CloudApiInboundMessage {
 // que apareça no painel e nas filas exatamente como uma conversa de WhatsApp
 // comum.
 //
-// NOTA: a resposta automática da IA (handleOpenAi) hoje vive dentro do
-// wbotMessageListener.ts, fortemente acoplada aos tipos do Baileys. A conexão
-// desse gatilho para o canal Cloud API é o próximo passo, a ser feito quando
-// houver um token real da Meta para testar de ponta a ponta.
+// A resposta automática da IA deste canal fica em HandleCloudApiAi (o
+// handleOpenAi do wbotMessageListener é acoplado aos tipos do Baileys).
 const HandleCloudApiInboundMessage = async ({
   whatsapp,
   from,
@@ -49,6 +49,10 @@ const HandleCloudApiInboundMessage = async ({
     0,
     whatsapp.companyId
   );
+
+  // A Meta reenvia o mesmo evento quando o webhook demora: sem esta checagem
+  // a IA responderia duas vezes à mesma mensagem.
+  const alreadyProcessed = await Message.findByPk(waMessageId);
 
   const message = await CreateMessageService({
     messageData: {
@@ -74,9 +78,13 @@ const HandleCloudApiInboundMessage = async ({
       contact
     });
 
-  // TODO: acionar aqui a mesma lógica de IA/base de conhecimento usada pelo
-  // Baileys (SearchKnowledgeBaseService + prompt do sistema), assim que a
-  // integração ponta-a-ponta com a Cloud API estiver testada com token real.
+  if (alreadyProcessed) return;
+
+  // Sem await: a chamada à IA leva alguns segundos e o webhook precisa
+  // devolver 200 para a Meta antes disso.
+  HandleCloudApiAi({ whatsapp, ticket, contact, body }).catch(err =>
+    console.log("Erro na resposta da IA (Cloud API):", err)
+  );
 };
 
 export default HandleCloudApiInboundMessage;
