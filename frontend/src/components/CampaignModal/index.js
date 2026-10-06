@@ -31,7 +31,10 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import {
   Box,
+  Checkbox,
   FormControl,
+  FormControlLabel,
+  Typography,
   Grid,
   InputLabel,
   MenuItem,
@@ -132,6 +135,32 @@ const CampaignModal = ({
   const [attachment, setAttachment] = useState(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [campaignEditable, setCampaignEditable] = useState(true);
+  // Destinatários: "list" é o padrão (lista de contatos ou tag); "region"
+  // escolhe, entre os contatos que a empresa já tem, os de certos DDDs.
+  const [recipientMode, setRecipientMode] = useState("list");
+  const [regionDdds, setRegionDdds] = useState([]);
+  const [regionLimit, setRegionLimit] = useState(250);
+  const [regionSkipSent, setRegionSkipSent] = useState(true);
+  const [regionPreview, setRegionPreview] = useState({ available: [], matching: 0, selected: 0 });
+  const byRegion = !campaignId && recipientMode === "region";
+
+  useEffect(() => {
+    if (!open || !byRegion) return undefined;
+    let active = true;
+    api
+      .get("/campaigns/region-preview", {
+        params: { ddds: regionDdds.join(","), limit: regionLimit, skipSent: regionSkipSent ? 1 : 0 },
+      })
+      .then(({ data }) => {
+        if (active) setRegionPreview(data);
+      })
+      .catch(() => {
+        if (active) setRegionPreview({ available: [], matching: 0, selected: 0 });
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, byRegion, regionDdds, regionLimit, regionSkipSent]);
   const attachmentFile = useRef(null);
   const [tagLists, setTagLists] = useState([]);
 
@@ -220,6 +249,10 @@ const CampaignModal = ({
   const handleClose = () => {
     onClose();
     setCampaign(initialState);
+    setRecipientMode("list");
+    setRegionDdds([]);
+    setRegionLimit(250);
+    setRegionSkipSent(true);
   };
 
   const handleAttachmentFile = (e) => {
@@ -251,6 +284,10 @@ const CampaignModal = ({
   };
 
   const handleSaveCampaign = async (values) => {
+    if (byRegion && regionDdds.length === 0) {
+      toast.error("Escolha pelo menos um DDD para a campanha por região.");
+      return;
+    }
     try {
       const dataValues = {};
       Object.entries(values).forEach(([key, value]) => {
@@ -260,6 +297,14 @@ const CampaignModal = ({
           dataValues[key] = value === "" ? null : value;
         }
       });
+
+      if (byRegion) {
+        dataValues.regionDdds = regionDdds;
+        dataValues.regionLimit = Number(regionLimit) || 250;
+        dataValues.regionSkipSent = regionSkipSent;
+        dataValues.contactListId = null;
+        dataValues.tagListId = "Nenhuma";
+      }
 
       if (campaignId) {
         await api.put(`/campaigns/${campaignId}`, dataValues);
@@ -287,6 +332,9 @@ const CampaignModal = ({
     } catch (err) {
       console.log(err);
       toastError(err);
+      if (byRegion) {
+        toast.error(err.response?.data?.error || "Não foi possível criar a campanha por região.");
+      }
     }
   };
 
@@ -453,6 +501,82 @@ const CampaignModal = ({
                       </Field>
                     </FormControl>
                   </Grid>
+                  {!campaignId && (
+                    <Grid xs={12} item>
+                      <FormControl variant="outlined" margin="dense" fullWidth>
+                        <InputLabel id="recipientMode-label">Destinatários</InputLabel>
+                        <Select
+                          labelId="recipientMode-label"
+                          label="Destinatários"
+                          value={recipientMode}
+                          onChange={(e) => setRecipientMode(e.target.value)}
+                        >
+                          <MenuItem value="list">Lista de contatos ou tag (padrão)</MenuItem>
+                          <MenuItem value="region">Por região (DDD), entre os contatos que já tenho</MenuItem>
+                        </Select>
+                      </FormControl>
+                    </Grid>
+                  )}
+                  {byRegion && (
+                    <>
+                      <Grid xs={12} md={6} item>
+                        <FormControl variant="outlined" margin="dense" fullWidth>
+                          <InputLabel id="regionDdds-label">DDDs da região</InputLabel>
+                          <Select
+                            labelId="regionDdds-label"
+                            label="DDDs da região"
+                            multiple
+                            value={regionDdds}
+                            onChange={(e) => setRegionDdds(e.target.value)}
+                            renderValue={(selected) => selected.join(", ")}
+                          >
+                            {regionPreview.available.length === 0 && (
+                              <MenuItem disabled value="">
+                                Nenhum contato com número do Brasil na sua base
+                              </MenuItem>
+                            )}
+                            {regionPreview.available.map((item) => (
+                              <MenuItem key={item.ddd} value={item.ddd}>
+                                <Checkbox checked={regionDdds.includes(item.ddd)} size="small" />
+                                {item.ddd} — {item.state} ({item.total} {item.total === 1 ? "contato" : "contatos"})
+                              </MenuItem>
+                            ))}
+                          </Select>
+                        </FormControl>
+                      </Grid>
+                      <Grid xs={12} md={3} item>
+                        <TextField
+                          label="Máximo de contatos"
+                          type="number"
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          value={regionLimit}
+                          onChange={(e) => setRegionLimit(e.target.value)}
+                          inputProps={{ min: 1 }}
+                        />
+                      </Grid>
+                      <Grid xs={12} md={3} item>
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              checked={regionSkipSent}
+                              onChange={(e) => setRegionSkipSent(e.target.checked)}
+                              color="primary"
+                            />
+                          }
+                          label="Pular quem já recebeu"
+                        />
+                      </Grid>
+                      <Grid xs={12} item>
+                        <Typography variant="body2" color="textSecondary">
+                          {regionDdds.length === 0
+                            ? "Só entram contatos que já estão no CRM (agenda e listas). Escolha os DDDs para ver quantos serão incluídos."
+                            : `${regionPreview.selected} contato(s) entram nesta campanha (${regionPreview.matching} encontrados nos DDDs escolhidos, limite de ${Number(regionLimit) || 250}). Use o limite diário da sua conta na Meta como máximo.`}
+                        </Typography>
+                      </Grid>
+                    </>
+                  )}
                   <Grid xs={12} md={4} item>
                     <FormControl
                       variant="outlined"
@@ -475,7 +599,7 @@ const CampaignModal = ({
                         error={
                           touched.contactListId && Boolean(errors.contactListId)
                         }
-                        disabled={!campaignEditable}
+                        disabled={!campaignEditable || byRegion}
                       >
                         <MenuItem value="">Nenhuma</MenuItem>
                         {contactLists &&
@@ -508,7 +632,7 @@ const CampaignModal = ({
                         id="tagListId"
                         name="tagListId"
                         error={touched.tagListId && Boolean(errors.tagListId)}
-                        disabled={!campaignEditable}
+                        disabled={!campaignEditable || byRegion}
                       >
                         <MenuItem value="">Nenhuma</MenuItem>
                         {Array.isArray(tagLists) &&

@@ -17,6 +17,8 @@ const routes = express.Router();
 
 routes.get("/campaigns/list", isAuth, CampaignController.findList);
 
+routes.get("/campaigns/region-preview", isAuth, CampaignController.regionPreview);
+
 routes.get("/campaigns", isAuth, CampaignController.index);
 
 routes.get("/campaigns/:id", isAuth, CampaignController.show);

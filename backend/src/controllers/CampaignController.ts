@@ -28,6 +28,12 @@ import Ticket from "../models/Ticket";
 import Contact from "../models/Contact";
 import ContactList from "../models/ContactList";
 import ContactListItem from "../models/ContactListItem";
+import {
+  DDD_STATE,
+  createRegionContactList,
+  listRegionContacts,
+  regionLimit
+} from "../services/CampaignService/RegionContacts";
 
 type IndexQuery = {
   searchParam: string;
@@ -44,6 +50,10 @@ type StoreData = {
   contactListId: number;
   tagListId: number | string;
   fileListId: number;
+  // Opção "por região": DDDs escolhidos, teto de destinatários e se pula quem já recebeu.
+  regionDdds?: string[];
+  regionLimit?: number;
+  regionSkipSent?: boolean;
 };
 
 type FindParams = {
@@ -75,6 +85,26 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     await schema.validate(data);
   } catch (err: any) {
     throw new AppError(err.message);
+  }
+
+  if (Array.isArray(data.regionDdds) && data.regionDdds.length) {
+    // Campanha por região: monta a lista com os contatos que a empresa já
+    // tem nesses DDDs e segue o fluxo normal de lista.
+    const { regionDdds, regionLimit: limit, regionSkipSent, ...campaignData } = data;
+    const contactListId = await createRegionContactList({
+      companyId,
+      ddds: regionDdds,
+      limit,
+      skipAlreadySent: Boolean(regionSkipSent),
+      campaignName: data.name
+    });
+    const record = await CreateService({ ...campaignData, companyId, contactListId });
+    const io = getIO();
+    io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-campaign`, {
+      action: "create",
+      record
+    });
+    return res.status(200).json(record);
   }
 
   if (typeof data.tagListId === 'number') {
@@ -157,6 +187,33 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
     return res.status(200).json(record);
   }
+};
+
+// Quantos contatos a empresa já tem em cada DDD, e quantos entrariam na
+// campanha com os DDDs e o teto informados.
+export const regionPreview = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const { ddds, limit, skipSent } = req.query as { ddds?: string; limit?: string; skipSent?: string };
+  const skipAlreadySent = skipSent === "1" || skipSent === "true";
+
+  const everyone = await listRegionContacts({ companyId, ddds: Object.keys(DDD_STATE), skipAlreadySent });
+  const byDdd: Record<string, number> = {};
+  everyone.forEach(contact => {
+    byDdd[contact.ddd] = (byDdd[contact.ddd] || 0) + 1;
+  });
+
+  const chosen = (ddds || "").split(",").map(ddd => ddd.trim()).filter(Boolean);
+  const matching = everyone.filter(contact => chosen.includes(contact.ddd)).length;
+  const max = regionLimit(limit);
+
+  return res.json({
+    available: Object.keys(byDdd)
+      .sort()
+      .map(ddd => ({ ddd, state: DDD_STATE[ddd], total: byDdd[ddd] })),
+    matching,
+    selected: Math.min(matching, max),
+    limit: max
+  });
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
