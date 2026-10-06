@@ -22,6 +22,7 @@ import {
   operatorCommand,
   startCurriculumOrder
 } from "../CurriculumServices/CurriculumFlow";
+import { MEALPLAN_COMMAND, deliverMealPlan, startMealPlanOrder } from "../MealPlanServices/MealPlanFlow";
 
 import formatBody from "../../helpers/Mustache";
 
@@ -54,9 +55,20 @@ const SendWhatsAppMessage = async ({
       await startCurriculumOrder({ whatsapp, ticket, contact: ticket.contact }, prompt);
       return { messages: [{ id: `cloudapi-${Date.now()}` }] };
     }
+    if (command === MEALPLAN_COMMAND) {
+      // Monta o cardápio da semana com as respostas da conversa e envia a cobrança.
+      const prompt = whatsapp.promptId ? await Prompt.findByPk(whatsapp.promptId) : null;
+      if (!prompt) {
+        throw new AppError("ERR_CURRICULUM_NO_PROMPT");
+      }
+      await startMealPlanOrder({ whatsapp, ticket, contact: ticket.contact }, prompt);
+      return { messages: [{ id: `cloudapi-${Date.now()}` }] };
+    }
     if (command === DELIVERY_COMMAND) {
-      // Libera o PDF final depois de o atendente conferir o pagamento.
-      const delivered = await deliverCurriculum({ whatsapp, ticket, contact: ticket.contact });
+      // Libera o PDF final depois de o atendente conferir o pagamento. Vale para
+      // o pedido que estiver pendente no ticket, de currículo ou de cardápio.
+      const context = { whatsapp, ticket, contact: ticket.contact };
+      const delivered = (await deliverCurriculum(context)) || (await deliverMealPlan(context));
       if (!delivered) {
         throw new AppError("ERR_CURRICULUM_NO_PENDING_ORDER");
       }

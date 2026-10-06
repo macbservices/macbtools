@@ -6,9 +6,11 @@
 
 import Gerencianet from "gn-api-sdk-typescript";
 import options from "../../config/Gn";
+import { Product } from "./CurriculumOrderStore";
 
 // Prefixo que identifica, no webhook da Efí, que o Pix pago é de um currículo.
 export const CURRICULUM_TAG = "#Curriculo:";
+export const MEALPLAN_TAG = "#Cardapio:";
 
 export interface CurriculumCharge {
   txid: string;
@@ -34,6 +36,23 @@ export const parseCurriculumReference = (
   return match ? { companyId: Number(match[1]), ticketId: Number(match[2]) } : null;
 };
 
+export const mealPlanReference = (companyId: number, ticketId: number): string =>
+  `${MEALPLAN_TAG}${Number(companyId)}-${Number(ticketId)}`;
+
+// Identifica de qual produto e de qual ticket é o Pix. Null se não é venda da conversa.
+export const parseOrderReference = (
+  reference: string | undefined
+): { product: Product; companyId: number; ticketId: number } | null => {
+  const match = /^#(Curriculo|Cardapio):(\d+)-(\d+)$/.exec((reference || "").trim());
+  return match
+    ? {
+        product: match[1] === "Cardapio" ? "cardapio" : "curriculo",
+        companyId: Number(match[2]),
+        ticketId: Number(match[3])
+      }
+    : null;
+};
+
 // Consulta uma cobrança na Efí. É a fonte da verdade sobre o pagamento.
 export const getCharge = async (txid: string): Promise<any> =>
   Gerencianet(options).pixDetailCharge({ txid });
@@ -43,14 +62,15 @@ export const getCharge = async (txid: string): Promise<any> =>
 export const createCurriculumCharge = async (
   companyId: number,
   ticketId: number,
-  price: string
+  price: string,
+  reference: string = curriculumReference(companyId, ticketId)
 ): Promise<CurriculumCharge> => {
   const gerencianet = Gerencianet(options);
   const charge = await gerencianet.pixCreateImmediateCharge(null, {
     calendario: { expiracao: 86400 },
     valor: { original: Number(price).toFixed(2) },
     chave: process.env.GERENCIANET_PIX_KEY,
-    solicitacaoPagador: curriculumReference(companyId, ticketId)
+    solicitacaoPagador: reference
   });
   const qrcode = await gerencianet.pixGenerateQRCode({ id: charge.loc.id });
   return { txid: charge.txid, copiaECola: qrcode.qrcode };

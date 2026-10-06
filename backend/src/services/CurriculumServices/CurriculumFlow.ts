@@ -30,7 +30,7 @@ export const operatorCommand = (body: string): string =>
 
 const TRANSCRIPT_LIMIT = 80;
 
-interface Context {
+export interface Context {
   whatsapp: Whatsapp;
   ticket: Ticket;
   contact: Contact;
@@ -88,12 +88,12 @@ const store = async (ticket: Ticket, contact: Contact, sent: any, body: string):
   await ticket.update({ lastMessage: body });
 };
 
-const sendText = async ({ whatsapp, ticket, contact }: Context, body: string): Promise<void> => {
+export const sendText = async ({ whatsapp, ticket, contact }: Context, body: string): Promise<void> => {
   const sent = await SendCloudApiTextMessage({ whatsapp, to: contact.number, body });
   await store(ticket, contact, sent, body);
 };
 
-const sendPdf = async (
+export const sendPdf = async (
   { whatsapp, ticket, contact }: Context,
   file: Buffer,
   fileName: string,

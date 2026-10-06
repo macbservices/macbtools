@@ -8,7 +8,8 @@ import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import { deliverCurriculum } from "./CurriculumFlow";
-import { parseCurriculumReference } from "./EfiPix";
+import { deliverMealPlan, mealPlanPrice } from "../MealPlanServices/MealPlanFlow";
+import { parseOrderReference } from "./EfiPix";
 
 interface ChargeDetail {
   status: string;
@@ -16,18 +17,19 @@ interface ChargeDetail {
   valor?: { original?: string };
 }
 
-// Trata a confirmação de um Pix de currículo. `detail` é a cobrança consultada
+// Trata a confirmação de um Pix de venda feita na conversa (currículo ou cardápio). `detail` é a cobrança consultada
 // na API da Efí (nunca o corpo do webhook, que qualquer um poderia forjar).
-// Devolve true quando a cobrança era de currículo, mesmo que nada seja entregue.
+// Devolve true quando a cobrança era de uma dessas vendas, mesmo que nada seja entregue.
 const HandleCurriculumPayment = async (detail: ChargeDetail): Promise<boolean> => {
-  const reference = parseCurriculumReference(detail?.solicitacaoPagador);
+  const reference = parseOrderReference(detail?.solicitacaoPagador);
   if (!reference) return false;
   if (detail.status !== "CONCLUIDA") return true;
 
-  const expected = Number(process.env.CURRICULUM_PRICE || "25");
+  const expected =
+    reference.product === "cardapio" ? Number(mealPlanPrice()) : Number(process.env.CURRICULUM_PRICE || "25");
   if (Number(detail.valor?.original) < expected) {
     console.log(
-      `Pix de currículo abaixo do valor (ticket ${reference.ticketId}): recebido ${detail.valor?.original}, esperado ${expected}`
+      `Pix de ${reference.product} abaixo do valor (ticket ${reference.ticketId}): recebido ${detail.valor?.original}, esperado ${expected}`
     );
     return true;
   }
@@ -38,13 +40,18 @@ const HandleCurriculumPayment = async (detail: ChargeDetail): Promise<boolean> =
   });
   const whatsapp = ticket ? await Whatsapp.findByPk(ticket.whatsappId) : null;
   if (!ticket || !whatsapp) {
-    console.log(`Pix de currículo sem ticket correspondente: ${detail.solicitacaoPagador}`);
+    console.log(`Pix de ${reference.product} sem ticket correspondente: ${detail.solicitacaoPagador}`);
     return true;
   }
 
-  // deliverCurriculum só entrega pedido que está aguardando pagamento, então
+  // A entrega só acontece para pedido que está aguardando pagamento, então
   // um aviso repetido da Efí não reenvia o arquivo.
-  await deliverCurriculum({ whatsapp, ticket, contact: ticket.contact });
+  const context = { whatsapp, ticket, contact: ticket.contact };
+  if (reference.product === "cardapio") {
+    await deliverMealPlan(context);
+  } else {
+    await deliverCurriculum(context);
+  }
   return true;
 };
 
