@@ -164,3 +164,24 @@ describe("fluxo do pedido", () => {
     expect(SendCloudApiTextMessage).not.toHaveBeenCalled();
   });
 });
+
+describe("PDF com muito conteúdo", () => {
+  it("quebra em mais de uma página sem falhar, com e sem marca de prévia", async () => {
+    const longo: any = {
+      ...sample,
+      contato: { telefone: "62983398393", email: "nome.muito.comprido.para.caber.na.lateral@provedor.com.br" },
+      experiencias: Array.from({ length: 8 }, (_, i) => ({
+        cargo: `Cargo ${i}`,
+        empresa: "Empresa",
+        periodo: "jan/2020 – dez/2021",
+        itens: ["Atendimento a clientes.", "Emissão de notas fiscais.", "Controle de estoque.", "Organização do setor."]
+      })),
+      habilidades: Array.from({ length: 40 }, (_, i) => `Habilidade ${i}`)
+    };
+    const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length;
+
+    expect(pages(await RenderCurriculumPdf(longo))).toBeGreaterThan(1);
+    expect(pages(await RenderCurriculumPdf(longo, { watermark: "PRÉVIA" }))).toBeGreaterThan(1);
+    expect(pages(await RenderCurriculumPdf(sample))).toBe(1);
+  });
+});
