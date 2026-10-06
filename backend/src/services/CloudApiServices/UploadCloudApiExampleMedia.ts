@@ -11,6 +11,27 @@ import AppError from "../../errors/AppError";
 
 const CLOUD_API_VERSION = "v20.0";
 
+// Descobre o App ID da Meta a partir do próprio token da conexão e guarda na
+// conexão, para quem não preencheu o campo não ficar impedido de criar modelo
+// com imagem. O token sempre pertence a um app, e a Meta informa qual.
+const resolveAppId = async (whatsapp: Whatsapp): Promise<string> => {
+  if (whatsapp.cloudApiAppId) return whatsapp.cloudApiAppId;
+  try {
+    const { data } = await axios.get(`https://graph.facebook.com/${CLOUD_API_VERSION}/app`, {
+      params: { fields: "id" },
+      headers: { Authorization: `Bearer ${whatsapp.cloudApiToken}` }
+    });
+    if (!data?.id) throw new Error("resposta sem id");
+    await whatsapp.update({ cloudApiAppId: String(data.id) });
+    return String(data.id);
+  } catch (err: any) {
+    const metaError = err?.response?.data?.error?.message || err.message;
+    throw new AppError(
+      `ERR_CLOUDAPI_APPID_NOT_CONFIGURED: não foi possível descobrir o App ID pelo token (${metaError}). Preencha o 'App ID' da Meta na conexão`
+    );
+  }
+};
+
 // Faz o upload de uma imagem de exemplo pra Meta usando a Resumable Upload
 // API - é o único jeito de conseguir um "header_handle", exigido pela Meta
 // pra aprovar um modelo (template) com imagem no cabeçalho. Diferente da
@@ -22,11 +43,10 @@ const UploadCloudApiExampleMedia = async (
   filePath: string,
   mimeType: string
 ): Promise<string> => {
-  if (!whatsapp.cloudApiToken || !whatsapp.cloudApiAppId) {
-    throw new AppError(
-      "ERR_CLOUDAPI_APPID_NOT_CONFIGURED: configure o 'App ID' da Meta nessa conexão antes de criar um modelo com imagem"
-    );
+  if (!whatsapp.cloudApiToken) {
+    throw new AppError("ERR_CLOUDAPI_NOT_CONFIGURED: token da Meta não configurado para esta conexão");
   }
+  const appId = await resolveAppId(whatsapp);
 
   const fileBuffer = fs.readFileSync(filePath);
   const fileLength = fileBuffer.length;
@@ -34,7 +54,7 @@ const UploadCloudApiExampleMedia = async (
   try {
     // 1/2 - inicia a sessão de upload
     const { data: session } = await axios.post(
-      `https://graph.facebook.com/${CLOUD_API_VERSION}/${whatsapp.cloudApiAppId}/uploads`,
+      `https://graph.facebook.com/${CLOUD_API_VERSION}/${appId}/uploads`,
       null,
       {
         params: { file_length: fileLength, file_type: mimeType },
