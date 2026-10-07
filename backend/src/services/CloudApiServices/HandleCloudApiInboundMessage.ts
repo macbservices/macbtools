@@ -11,6 +11,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import HandleCloudApiAi from "./HandleCloudApiAi";
+import HandleMarketingConsent from "./HandleMarketingConsent";
 
 interface CloudApiInboundMessage {
   whatsapp: Whatsapp;
@@ -89,9 +90,15 @@ const HandleCloudApiInboundMessage = async ({
 
   // Sem await: a chamada à IA leva alguns segundos e o webhook precisa
   // devolver 200 para a Meta antes disso.
-  HandleCloudApiAi({ whatsapp, ticket, contact, body }).catch(err =>
-    console.log("Erro na resposta da IA (Cloud API):", err)
-  );
+  // Antes da IA: o "sim" à pergunta de novidades é registrado e respondido
+  // pelo próprio CRM, e o "sair" tira a pessoa da lista de campanhas.
+  HandleMarketingConsent({ whatsapp, ticket, contact, body })
+    .catch(err => {
+      console.log("Erro ao registrar autorização de novidades:", err);
+      return false;
+    })
+    .then(handled => (handled ? undefined : HandleCloudApiAi({ whatsapp, ticket, contact, body })))
+    .catch(err => console.log("Erro na resposta da IA (Cloud API):", err));
 };
 
 export default HandleCloudApiInboundMessage;

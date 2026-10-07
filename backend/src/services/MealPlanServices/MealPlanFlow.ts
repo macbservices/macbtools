@@ -6,7 +6,7 @@
 
 import Message from "../../models/Message";
 import Prompt from "../../models/Prompt";
-import { Context, sendPdf, sendText } from "../CurriculumServices/CurriculumFlow";
+import { CONSENT_QUESTION, Context, sendPdf, sendText } from "../CurriculumServices/CurriculumFlow";
 import {
   getOrder,
   markDelivered,
@@ -119,7 +119,8 @@ export const deliverMealPlan = async (context: Context): Promise<boolean> => {
   markDelivered({ ...order, product: "cardapio" });
   await sendText(
     context,
-    "Pagamento confirmado, obrigado! Esse é o seu cardápio da semana com a lista de compras. Dica: leve a lista no celular e marque os itens no mercado. Bom apetite!"
+    "Pagamento confirmado, obrigado! Esse é o seu cardápio da semana com a lista de compras. Dica: leve a lista no celular e marque os itens no mercado. Bom apetite!\n\n" +
+      CONSENT_QUESTION
   );
   return true;
 };

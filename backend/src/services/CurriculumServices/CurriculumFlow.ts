@@ -30,6 +30,11 @@ export const operatorCommand = (body: string): string =>
 
 const TRANSCRIPT_LIMIT = 80;
 
+// Pergunta de autorização para campanhas, enviada junto com a entrega. Fica
+// aqui (e não em HandleMarketingConsent) para os dois fluxos de entrega usarem
+// sem importação circular; o texto precisa conter "Responda SIM".
+export const CONSENT_QUESTION = "Posso te avisar por aqui quando tiver novidade ou promoção? Responda SIM.";
+
 export interface Context {
   whatsapp: Whatsapp;
   ticket: Ticket;
@@ -171,7 +176,8 @@ export const deliverCurriculum = async (context: Context): Promise<boolean> => {
   markDelivered(order);
   await sendText(
     context,
-    "Pagamento confirmado, obrigado! Esse é o seu currículo final em PDF. Dica: envie sempre o PDF, nunca foto, e ajuste a primeira frase do resumo para cada vaga. Boa sorte!"
+    "Pagamento confirmado, obrigado! Esse é o seu currículo final em PDF. Dica: envie sempre o PDF, nunca foto, e ajuste a primeira frase do resumo para cada vaga. Boa sorte!\n\n" +
+      CONSENT_QUESTION
   );
   return true;
 };

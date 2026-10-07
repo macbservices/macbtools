@@ -6,6 +6,7 @@ jest.mock("../../ContactServices/CreateOrUpdateContactService", () => jest.fn())
 jest.mock("../../TicketServices/FindOrCreateTicketService", () => jest.fn());
 jest.mock("../../MessageServices/CreateMessageService", () => jest.fn());
 jest.mock("../HandleCloudApiAi", () => jest.fn());
+jest.mock("../HandleMarketingConsent", () => jest.fn());
 jest.mock("../../../libs/socket", () => ({
   getIO: () => ({ to: jest.fn().mockReturnThis(), emit: jest.fn() })
 }));
@@ -16,6 +17,10 @@ const CreateOrUpdateContactService = require("../../ContactServices/CreateOrUpda
 const FindOrCreateTicketService = require("../../TicketServices/FindOrCreateTicketService");
 const CreateMessageService = require("../../MessageServices/CreateMessageService");
 const HandleCloudApiAi = require("../HandleCloudApiAi");
+const HandleMarketingConsent = require("../HandleMarketingConsent");
+
+// A IA é acionada depois da checagem de autorização, fora do await do handler.
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 const whatsapp = { id: 1, companyId: 1, promptId: 1 } as any;
 const inbound = {
@@ -38,6 +43,7 @@ beforeEach(() => {
   CreateOrUpdateContactService.mockResolvedValue({ id: 5, number: inbound.from });
   CreateMessageService.mockResolvedValue({ id: "wamid.1" });
   HandleCloudApiAi.mockResolvedValue(undefined);
+  HandleMarketingConsent.mockResolvedValue(false);
   Message.findByPk.mockResolvedValue(null);
 });
 
@@ -47,6 +53,7 @@ describe("HandleCloudApiInboundMessage", () => {
     FindOrCreateTicketService.mockResolvedValue(ticket);
 
     await HandleCloudApiInboundMessage(inbound);
+    await settle();
 
     expect(CreateMessageService.mock.calls[0][0].messageData).toMatchObject({
       id: "wamid.1",
@@ -64,6 +71,7 @@ describe("HandleCloudApiInboundMessage", () => {
     FindOrCreateTicketService.mockResolvedValue(ticket);
 
     await HandleCloudApiInboundMessage(inbound);
+    await settle();
 
     expect(ticket.update).toHaveBeenCalledWith({ status: "pending" });
     expect(HandleCloudApiAi.mock.calls[0][0].ticket.status).toBe("pending");
@@ -74,7 +82,30 @@ describe("HandleCloudApiInboundMessage", () => {
     Message.findByPk.mockResolvedValue({ id: "wamid.1" });
 
     await HandleCloudApiInboundMessage(inbound);
+    await settle();
 
     expect(HandleCloudApiAi).not.toHaveBeenCalled();
+  });
+
+  it("não aciona a IA quando a mensagem era o sim à pergunta de novidades", async () => {
+    FindOrCreateTicketService.mockResolvedValue(makeTicket("pending"));
+    HandleMarketingConsent.mockResolvedValue(true);
+
+    await HandleCloudApiInboundMessage(inbound);
+    await settle();
+
+    expect(HandleMarketingConsent).toHaveBeenCalled();
+    expect(HandleCloudApiAi).not.toHaveBeenCalled();
+  });
+
+  it("se o registro da autorização falhar, a IA responde assim mesmo", async () => {
+    FindOrCreateTicketService.mockResolvedValue(makeTicket("pending"));
+    HandleMarketingConsent.mockRejectedValue(new Error("banco fora"));
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+
+    await HandleCloudApiInboundMessage(inbound);
+    await settle();
+
+    expect(HandleCloudApiAi).toHaveBeenCalled();
   });
 });
